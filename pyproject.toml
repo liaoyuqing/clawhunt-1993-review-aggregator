@@ -1,0 +1,15 @@
+[project]
+name = "clawhunt-1993-review-aggregator"
+version = "1.0.0"
+description = "Academy review summary aggregator + daily full recalc"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi==0.115.6",
+    "SQLAlchemy==2.0.36",
+    "psycopg[binary]==3.2.3",
+    "alembic==1.13.3",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

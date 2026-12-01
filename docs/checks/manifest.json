@@ -1,0 +1,15 @@
+{
+  "environment": {
+    "python": "3.11.9",
+    "postgresql": "PostgreSQL 16.16",
+    "cwd": "repository root"
+  },
+  "checks": [
+    {"id": "alembic-upgrade", "command": "python -m alembic upgrade head", "cwd": "repository root", "last_line": "Running upgrade  -> 0001_initial, Initial schema", "exit_code": 0, "log": "docs/checks/alembic-upgrade.log"},
+    {"id": "alembic-downgrade", "command": "python -m alembic downgrade -1", "cwd": "repository root", "last_line": "Running downgrade 0001_initial ->", "exit_code": 0, "log": "docs/checks/alembic-downgrade.log"},
+    {"id": "alembic-upgrade-again", "command": "python -m alembic upgrade head", "cwd": "repository root", "last_line": "Running upgrade  -> 0001_initial, Initial schema", "exit_code": 0, "log": "docs/checks/alembic-upgrade-again.log"},
+    {"id": "pytest", "command": "python -m pytest -q", "cwd": "repository root", "last_line": "21 passed, 1 warning in 49.48s", "exit_code": 0, "log": "docs/checks/pytest-full.log"},
+    {"id": "demo", "command": "python -m scripts.demo", "cwd": "repository root", "last_line": "ac-evidence.json written", "exit_code": 0, "log": "docs/checks/demo-run.log"},
+    {"id": "ac-evidence", "command": "(read produced by demo)", "cwd": "repository root", "last_line": "3 ACs recorded", "exit_code": 0, "log": "docs/checks/ac-evidence.json"}
+  ]
+}

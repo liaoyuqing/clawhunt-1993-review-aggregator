@@ -1,0 +1,31 @@
+[
+  {
+    "ac": "AC1",
+    "item": "hide_one_5star_course_avg",
+    "before": "4.7",
+    "after_hide": "4.5",
+    "visible_before": 3,
+    "visible_after": 2,
+    "evidence": "docs/checks/ac-evidence.json"
+  },
+  {
+    "ac": "AC2",
+    "item": "round_half_up",
+    "raw_425": "4.25",
+    "stored_425": "4.3",
+    "raw_424": "4.24",
+    "stored_424": "4.2",
+    "evidence": "docs/checks/ac-evidence.json"
+  },
+  {
+    "ac": "AC3",
+    "item": "daily_full_recalc_fixes_drift",
+    "correct_value": "4.7",
+    "corrupted_to": "1.0",
+    "restored_to": "4.7",
+    "drifted_rows": 1,
+    "diff_count": 2,
+    "diff_log": "docs\\checks\\daily-recalc-af4d05d1-4c0a-4f55-b8f4-72232b1611c3.json",
+    "evidence": "docs/checks/daily-recalc-af4d05d1-4c0a-4f55-b8f4-72232b1611c3.json"
+  }
+]
