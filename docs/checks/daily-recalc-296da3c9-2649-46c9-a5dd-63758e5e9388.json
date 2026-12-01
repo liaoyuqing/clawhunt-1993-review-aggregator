@@ -1,0 +1,17 @@
+{
+  "run_id": "296da3c9-2649-46c9-a5dd-63758e5e9388",
+  "tenant_count": 1,
+  "checked": 2,
+  "drifted_rows": 0,
+  "diffs": [],
+  "tenants": [
+    {
+      "org_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "site_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "run_id": "296da3c9-2649-46c9-a5dd-63758e5e9388",
+      "checked": 2,
+      "drifted_rows": 0,
+      "diffs": []
+    }
+  ]
+}

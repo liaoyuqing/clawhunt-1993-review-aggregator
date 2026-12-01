@@ -8,10 +8,15 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import literal, select
 from sqlalchemy.orm import Session as OrmSession
 
-from app.aggregator import SummaryData, compute_summary, upsert_summary
+from app.aggregator import (
+    SummaryData,
+    build_zero_stmt,
+    compute_summary,
+    upsert_summary,
+)
 from app.constants import (
     AVG_COLUMNS,
     OBJECT_COURSE,
@@ -77,29 +82,61 @@ def _field_pairs(data: SummaryData) -> dict[str, Any]:
     return pairs
 
 
-def _target_keys(session: OrmSession, scope: TenantScope) -> list[tuple[str, uuid.UUID]]:
-    """本租户下应存在的全部汇总对象键：课程 + 课期 + 课期涉及的讲师。
+def key_object_stmt(scope: TenantScope):
+    """课程 + 课期的对象键（UNION ALL，只构造不执行）。
 
-    三处查询都带 org_id/site_id 等值条件，全量校正不会越界去算别的租户的对象。
+    两段都把 object_type 作为常量列带出，并各自带 deleted_at IS NULL 与
+    org_id/site_id 等值：软删对象不进键、别的租户不进键。
     """
-    keys: list[tuple[str, uuid.UUID]] = []
-    for cid in session.scalars(
-        select(Course.id).where(
-            Course.deleted_at.is_(None),
-            Course.org_id == scope.org_id,
-            Course.site_id == scope.site_id,
-        )
-    ).all():
-        keys.append((OBJECT_COURSE, cid))
-    instructor_ids: set[uuid.UUID] = set()
-    for sid, lead, co in session.execute(
-        select(CourseSession.id, CourseSession.lead_instructor_id, CourseSession.co_instructor_ids).where(
+    return select(
+        literal(OBJECT_COURSE).label("object_type"), Course.id.label("object_id")
+    ).where(
+        Course.deleted_at.is_(None),
+        Course.org_id == scope.org_id,
+        Course.site_id == scope.site_id,
+    ).union_all(
+        select(
+            literal(OBJECT_SESSION).label("object_type"),
+            CourseSession.id.label("object_id"),
+        ).where(
             CourseSession.deleted_at.is_(None),
             CourseSession.org_id == scope.org_id,
             CourseSession.site_id == scope.site_id,
         )
-    ).all():
-        keys.append((OBJECT_SESSION, sid))
+    )
+
+
+def key_instructor_stmt(scope: TenantScope):
+    """课期上的 lead/co 讲师（两列同列取出，Python 侧并入 set 去重；只构造不执行）。"""
+    return select(
+        CourseSession.lead_instructor_id, CourseSession.co_instructor_ids
+    ).where(
+        CourseSession.deleted_at.is_(None),
+        CourseSession.org_id == scope.org_id,
+        CourseSession.site_id == scope.site_id,
+    )
+
+
+def existing_summary_stmt(scope: TenantScope):
+    """本租户已有汇总行的对象键（只构造不执行）；源表已空的对象靠它被纳入清零。"""
+    return select(ReviewSummary.object_type, ReviewSummary.object_id).where(
+        ReviewSummary.org_id == scope.org_id,
+        ReviewSummary.site_id == scope.site_id,
+    )
+
+
+def _target_keys(session: OrmSession, scope: TenantScope) -> list[tuple[str, uuid.UUID]]:
+    """本租户下应存在的全部汇总对象键：课程 + 课期 + 课期涉及的讲师。
+
+    课程/课期来自 key_object_stmt() 的 UNION ALL，讲师来自 key_instructor_stmt()；
+    三处查询都带 org_id/site_id 等值条件与 deleted_at IS NULL，全量校正不会越界。
+    """
+    keys: list[tuple[str, uuid.UUID]] = [
+        (object_type, object_id)
+        for object_type, object_id in session.execute(key_object_stmt(scope)).all()
+    ]
+    instructor_ids: set[uuid.UUID] = set()
+    for lead, co in session.execute(key_instructor_stmt(scope)).all():
         if lead is not None:
             instructor_ids.add(lead)
         for raw in co or []:
@@ -107,9 +144,25 @@ def _target_keys(session: OrmSession, scope: TenantScope) -> list[tuple[str, uui
                 instructor_ids.add(uuid.UUID(str(raw)))
             except ValueError:
                 continue
+    seen_objects = {oid for _, oid in keys}
     for iid in sorted(instructor_ids, key=str):
-        keys.append((OBJECT_INSTRUCTOR, iid))
+        if iid not in seen_objects:
+            keys.append((OBJECT_INSTRUCTOR, iid))
     return keys
+
+
+def _store(
+    session: OrmSession,
+    scope: TenantScope,
+    object_type: str,
+    object_id: uuid.UUID,
+    fresh: SummaryData,
+) -> None:
+    """落库：0 条可见评价走 build_zero_stmt()（把残留指标覆盖成 0/NULL），否则写整行。"""
+    if fresh.visible_count == 0:
+        session.execute(build_zero_stmt(scope, object_type, object_id))
+    else:
+        upsert_summary(session, scope, object_type, object_id, fresh)
 
 
 def run_full_recalc(
@@ -138,7 +191,7 @@ def run_full_recalc(
         row = existing.get((object_type, object_id))
         fresh_pairs = _field_pairs(fresh)
         if row is None:
-            upsert_summary(session, scope, object_type, object_id, fresh)
+            _store(session, scope, object_type, object_id, fresh)
             continue
         row_drifted = False
         current_pairs = {
@@ -171,8 +224,8 @@ def run_full_recalc(
                 )
                 row_drifted = True
         if row_drifted:
-            # 不一致时以全量结果为准覆盖
-            upsert_summary(session, scope, object_type, object_id, fresh)
+            # 不一致时以全量结果为准覆盖（0 条可见评价的对象清零）
+            _store(session, scope, object_type, object_id, fresh)
             seen_drifted.add((object_type, object_id))
     report.drifted_rows = len(seen_drifted)
     session.flush()

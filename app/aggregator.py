@@ -7,7 +7,7 @@ from collections import Counter
 from decimal import Decimal
 from typing import Iterable
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session as OrmSession
 
@@ -84,12 +84,12 @@ def summarize(ratings: Iterable[Review]) -> SummaryData:
     return data
 
 
-def _visible_reviews_for(
-    session: OrmSession, scope: TenantScope, object_type: str, object_id: uuid.UUID
-) -> list[Review]:
-    """按对象类型取应计入的 visible 评价；讲师级按 lead/co 课期去重后归集。
+def visible_reviews_stmt(scope: TenantScope, object_type: str, object_id: uuid.UUID):
+    """构造「该对象应计入汇总的 visible 评价」查询（只构造不执行，便于脱库断言过滤条件）。
 
-    三条分支都带 org_id/site_id 等值条件：别的租户即使持有同一个 object_id 也读不到一行。
+    三个分支共享同一个 base：status=visible、deleted_at 为空、org_id/site_id 等值。
+    讲师分支先把该讲师的 lead/co 课期收成集合（_sessions_for_instructor 内去重），
+    再按 session_id IN (...) 取评价——不是全库扫，也不会因为一次课期 lead+co 同人而重复计入。
     """
     base = select(Review).where(
         Review.status == STATUS_VISIBLE,
@@ -98,40 +98,46 @@ def _visible_reviews_for(
         Review.site_id == scope.site_id,
     )
     if object_type == OBJECT_COURSE:
-        return list(session.scalars(base.where(Review.course_id == object_id)))
+        return base.where(Review.course_id == object_id)
     if object_type == OBJECT_SESSION:
-        return list(session.scalars(base.where(Review.session_id == object_id)))
+        return base.where(Review.session_id == object_id)
     if object_type == OBJECT_INSTRUCTOR:
-        sessions = _sessions_for_instructor(session, scope, object_id)
-        if not sessions:
-            return []
-        # 讲师在同一次课期既当 lead 又当 co 只会出现一次（集合去重），评价不会重复计入
-        return list(session.scalars(base.where(Review.session_id.in_(sessions))))
+        return base.where(
+            Review.session_id.in_(instructor_sessions_stmt(scope, object_id))
+        )
     raise ValueError(f"未知的 object_type: {object_type}")
+
+
+def _visible_reviews_for(
+    session: OrmSession, scope: TenantScope, object_type: str, object_id: uuid.UUID
+) -> list[Review]:
+    """执行 visible_reviews_stmt()；租户过滤在 SQL 层，别的租户读不到一行。"""
+    return list(session.scalars(visible_reviews_stmt(scope, object_type, object_id)))
+
+
+def instructor_sessions_stmt(scope: TenantScope, instructor_id: uuid.UUID):
+    """该讲师在本租户内担任 lead **或** co 的课期 id（只构造不执行）。
+
+    lead/co 用一次 OR 查询下推到 SQL，不把全租户课期取回 Python 再筛；
+    deleted_at 为空、org_id/site_id 等值都在 WHERE 里。
+    """
+    return select(CourseSession.id).where(
+        or_(
+            CourseSession.lead_instructor_id == instructor_id,
+            CourseSession.co_instructor_ids.contains([str(instructor_id)]),
+        ),
+        CourseSession.deleted_at.is_(None),
+        CourseSession.org_id == scope.org_id,
+        CourseSession.site_id == scope.site_id,
+    )
 
 
 def _sessions_for_instructor(
     session: OrmSession, scope: TenantScope, instructor_id: uuid.UUID
 ) -> list[uuid.UUID]:
-    """返回该讲师在本租户内担任 lead 或 co 的所有课期 id（集合去重，评价不会重复计入）。"""
-    tenant = (
-        CourseSession.deleted_at.is_(None),
-        CourseSession.org_id == scope.org_id,
-        CourseSession.site_id == scope.site_id,
-    )
-    lead_ids = session.scalars(
-        select(CourseSession.id).where(
-            CourseSession.lead_instructor_id == instructor_id, *tenant
-        )
-    ).all()
-    co_ids: list[uuid.UUID] = []
-    needle = str(instructor_id)
-    for sid, co_list in session.execute(
-        select(CourseSession.id, CourseSession.co_instructor_ids).where(*tenant)
-    ).all():
-        if co_list and needle in [str(x) for x in co_list]:
-            co_ids.append(sid)
-    return sorted(set(lead_ids) | set(co_ids), key=str)
+    """返回该讲师在本租户内担任 lead 或 co 的所有课期 id（set 去重，评价不会重复计入）。"""
+    ids = session.scalars(instructor_sessions_stmt(scope, instructor_id)).all()
+    return sorted(set(ids), key=str)
 
 
 def compute_summary(
@@ -178,6 +184,15 @@ def build_upsert_stmt(
     return stmt.on_conflict_do_update(
         index_elements=list(UPSERT_CONFLICT_COLUMNS), set_=update_cols
     )
+
+
+def build_zero_stmt(scope: TenantScope, object_type: str, object_id: uuid.UUID):
+    """「清零」语句：把一个对象的汇总写成 0 条可见评价、四维均分 NULL（只构造不执行）。
+
+    全量校正里源表已空、只剩汇总行的对象走这条：不是删行，而是把残留指标覆盖成空值，
+    这样前端读到的仍是「无评价」而不是旧分数。
+    """
+    return build_upsert_stmt(scope, object_type, object_id, SummaryData())
 
 
 def upsert_summary(

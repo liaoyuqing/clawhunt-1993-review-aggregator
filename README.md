@@ -88,9 +88,9 @@ python -m pytest -q -rs            # 不设 ACAD_DATABASE_URL：真库用例被 
 预期末行（真实运行）：
 
 ```
-44 passed, 1 warning in 69.33s               # 连真库（ACAD_DATABASE_URL 已设置）
-9 passed, 35 skipped, 1 warning in 0.46s     # 未设置 ACAD_DATABASE_URL
-9 passed in 0.05s                            # 只跑脱库子集（见下节）
+50 passed, 1 warning in 67.74s               # 连真库（ACAD_DATABASE_URL 已设置）
+15 passed, 35 skipped, 1 warning in 0.53s    # 未设置 ACAD_DATABASE_URL
+15 passed in 0.08s                           # 只跑脱库子集（见下节）
 ```
 
 三套口径可用一条命令跑完并自动写日志头（command / cwd / exit_code / last_line）：
@@ -100,20 +100,21 @@ python tools/run_all_checks.py          # db + nodb + offline 三套全跑
 ```
 
 注意 `pytest.ini` **没有**写死 `addopts`：命令行叠两个 `-q` 会变成 `-qq`，pytest 会吞掉末行汇总行。
-请带 `-rs`，以便区分「真跑过」与「被跳过」。JUnit 计数见 `docs/checks/junit.xml`（`tests=44 failures=0 errors=0 skipped=0`）。
+请带 `-rs`，以便区分「真跑过」与「被跳过」。JUnit 计数见 `docs/checks/junit.xml`（`tests=50 failures=0 errors=0 skipped=0`）。
 
-测试在隔离 schema 内建表、用完即删，不会污染 `public`。若未设置 `ACAD_DATABASE_URL`，真库用例被 conftest 跳过（`9 passed, 35 skipped`），不假装通过。
+测试在隔离 schema 内建表、用完即删，不会污染 `public`。若未设置 `ACAD_DATABASE_URL`，真库用例被 conftest 跳过（`15 passed, 35 skipped`），不假装通过。
 
 ### 无数据库时的离线自检（脱库子集）
 
 核心语义是纯函数 / 纯语句构造，在**没有任何数据库、也没有网络**的环境里也能验证：
 
 ```
-python -m pytest tests/test_rounding.py tests/test_aggregator.py tests/test_tag_whitelist.py tests/test_upsert_sql_offline.py -q
-# 9 passed in 0.05s
+python -m pytest tests/test_rounding.py tests/test_aggregator.py tests/test_tag_whitelist.py \
+                 tests/test_upsert_sql_offline.py tests/test_ac1_ac3_sql_offline.py -q
+# 15 passed in 0.08s
 ```
 
-四个文件共 9 条，全部不碰库：
+五个文件共 15 条，全部不碰库：
 
 | 文件 | 条数 | 验什么 |
 | --- | --- | --- |
@@ -121,11 +122,12 @@ python -m pytest tests/test_rounding.py tests/test_aggregator.py tests/test_tag_
 | `tests/test_aggregator.py` | 3 | `summarize()` 的均分 / 分布 / top_tags 排序（SimpleNamespace 造行） |
 | `tests/test_tag_whitelist.py` | 1 | 自由文本与 `<script>` 载荷进不了 `top_tags` |
 | `tests/test_upsert_sql_offline.py` | 3 | `build_upsert_stmt()` 编译成 SQL 文本后断言冲突键四元组、SET 只覆盖指标列、payload 带显式租户且无 `gen_random_uuid` |
+| `tests/test_ac1_ac3_sql_offline.py` | 6 | **AC1/AC3 的确定性断言**：三条取数分支的 WHERE 含 org_id/site_id/status/deleted_at；同一 object_id 换租户编译出的 SQL 结构相同、租户绑定参数不同；键集是 course ∪ session 的 `UNION ALL` 且两段都 `deleted_at IS NULL`；讲师键只取 lead/co；清零语句把 `visible_count` 写 0、`avg_overall` 写 NULL |
 
 AC2 的**落库口径**（`Numeric(3,1)` + 真实 PG 读回）仍需真库，见 `tests/test_ac2_rounding_db.py` 与 `docs/checks/pytest-full.log`。
 离线自检日志：`docs/checks/pytest-offline-selftest.log`。
 
-**数字口径**：上面 `44 passed … 69.33s` 是本次实测快照，秒数随机器与冷热缓存变化；可复现的判据是 **passed 数一致、skipped=0、exit 0**，不是秒数。
+**数字口径**：上面 `50 passed … 67.74s` 是本次实测快照，秒数随机器与冷热缓存变化；可复现的判据是 **passed 数一致、skipped=0、exit 0**，不是秒数。
 
 ## 端到端演示（AC1/AC2/AC3 机器可读证据）
 
@@ -150,9 +152,10 @@ app/
   jobs/daily_recalc.py  # 每日 03:00 入口 run_daily_recalc()
 tools/             # run_all_checks.py（三套口径）/ run_demo.py / run_cmd.py
 alembic/           # 迁移（0001_initial）
-tests/             # 44 个用例（含反向对照、top_tags 白名单、租户隔离、脱库 UPSERT、事件租户、每日锁）
+tests/             # 50 个用例（含反向对照、top_tags 白名单、租户隔离、脱库 UPSERT、脱库 AC1/AC3 断言、事件租户、每日锁）
 scripts/demo.py    # 端到端演示
 scripts/prepare_db.py  # 建库 + 迁移 + 打印表清单
+scripts/daily_recalc.py  # 每日全量校正命令行入口（cron / APScheduler / 常驻三行挂法见下）
 docker-compose.yml # 本地 PG16（55432:5432，healthcheck pg_isready，命名 volume）
 docs/checks/       # 实跑日志与 AC 证据
 ```
@@ -163,7 +166,18 @@ docs/checks/       # 实跑日志与 AC 证据
   集成方把真实 `academy.review.changed` 事件（字段：course_id、session_id、org_id、site_id、review_id、change）投递给它即可；
   生产可用任意 MQ / 事务外盒（outbox）替换进程内总线。
   **租户以数据库为准**：事件自带的 org_id/site_id 只作对照——与数据库不一致时不拒收，改用数据库 scope 完成三级重算并在返回值里标 `scope_mismatch: True`（一致时 False，另附 `event_scope` / `db_scope`），避免一次上游字段错误让汇总永久停更；只有「课期或课程不存在」「课期与课程分属不同租户」两类才抛 `TenantScopeError` 拒收且不写任何汇总。
-- **定时触发**：`app/jobs/daily_recalc.py::run_daily_recalc()` 是纯函数入口，可被 APScheduler / cron / K8s CronJob 直接调用；本仓库不内嵌调度器。
+- **定时触发**：`app/jobs/daily_recalc.py::run_daily_recalc()` 是纯函数入口，`scripts/daily_recalc.py` 是可直接挂载的命令行入口（失败 exit 1，被 advisory lock 挡住时打印 `skipped: true` 并 exit 0）。**调度器本身不在仓库内**（需求允许外部 cron），三种挂法各一行：
+
+```
+# cron（每天 03:00；cd 到仓库根，PATH 里要有 python）
+0 3 * * *  cd /srv/clawhunt-1993 && /usr/bin/python3 scripts/daily_recalc.py >> /var/log/acad-daily.log 2>&1
+# APScheduler（进程内，与 API 同进程）
+scheduler.add_job(run_daily_recalc, "cron", hour=3, minute=0, id="acad-daily", replace_existing=True)
+# 常驻循环（容器里最省事：每次跑完睡到下一个 03:00）
+while true; do python scripts/daily_recalc.py; sleep 86400; done
+```
+
+并发保护在 `run_daily_recalc()` 内部：`pg_try_advisory_lock(1993001)` 拿不到就整轮跳过（不排队、不重复写 diff），所以 cron 与常驻同时挂着也不会双写。
 - **课程/课期/讲师数据**：`acad_course` / `acad_session` 在本单作为上游（学院课期管理）的本地表提供，字段按统一七字段；
   上游如需替换为接口读取，替换 `aggregator._visible_reviews_for()` 与 `recalc._target_keys()` 的取数即可（租户过滤条件要一并保留）。
 

@@ -28,6 +28,7 @@ OFFLINE_FILES = [
     "tests/test_aggregator.py",        # 3 条：summarize 纯计算
     "tests/test_tag_whitelist.py",     # 1 条：top_tags 白名单
     "tests/test_upsert_sql_offline.py",# 3 条：UPSERT 语句的冲突键/更新列（只编译 SQL，不连库）
+    "tests/test_ac1_ac3_sql_offline.py", # 6 条：AC1/AC3 的租户过滤、键集、清零口径（只编译 SQL）
 ]
 
 MODES = {
