@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import hashlib
+import hmac
+import os
 import uuid
 from decimal import Decimal
 
@@ -25,19 +28,42 @@ def get_session():
         session.close()
 
 
+def _internal_secret() -> str:
+    """服务间共享密钥；每次请求现读，便于部署时轮换与测试注入。"""
+    return os.environ.get("ACAD_INTERNAL_SECRET", "").strip()
+
+
+def expected_signature(secret: str, org_id: str, site_id: str) -> str:
+    """对「租户对」做 HMAC-SHA256，绑定本次请求的租户，防止头被替换后跨租户读。"""
+    return hmac.new(
+        secret.encode("utf-8"), f"{org_id}|{site_id}".encode("utf-8"), hashlib.sha256
+    ).hexdigest()
+
+
 def get_tenant_scope(
     x_org_id: str | None = Header(default=None, alias="X-Org-Id"),
     x_site_id: str | None = Header(default=None, alias="X-Site-Id"),
+    x_internal_signature: str | None = Header(default=None, alias="X-Internal-Signature"),
 ) -> TenantScope:
     """租户来自上游网关注入的 X-Org-Id / X-Site-Id（鉴权后注入并剥离外部同名头）。
 
     这是服务间内部接口，不接受把租户当作普通查询参数由调用方自由填写；
     头缺失或不是 UUID 一律 422，绝不回退到「全部租户」或数据库默认值。
+
+    配置 ACAD_INTERNAL_SECRET 后，必须再带 X-Internal-Signature=HMAC(secret, org|site)：
+    头是明文可伪造的，只靠网关剥离不够，故由签名把租户绑定到持有密钥的调用方；
+    校验用 compare_digest，缺失或不等一律 401（fail-closed，不降级成匿名放行）。
     """
     try:
-        return scope_from_headers(x_org_id, x_site_id)
+        scope = scope_from_headers(x_org_id, x_site_id)
     except TenantScopeError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    secret = _internal_secret()
+    if secret:
+        want = expected_signature(secret, str(scope.org_id), str(scope.site_id))
+        if not x_internal_signature or not hmac.compare_digest(want, x_internal_signature):
+            raise HTTPException(status_code=401, detail="X-Internal-Signature 校验失败")
+    return scope
 
 
 def _decimal_to_str(value: Decimal | None) -> str | None:

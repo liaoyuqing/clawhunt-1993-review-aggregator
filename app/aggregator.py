@@ -138,16 +138,19 @@ def compute_summary(
     return summarize(_visible_reviews_for(session, scope, object_type, object_id))
 
 
-def upsert_summary(
-    session: OrmSession,
+UPSERT_CONFLICT_COLUMNS = ("org_id", "site_id", "object_type", "object_id")
+
+
+def build_upsert_stmt(
     scope: TenantScope,
     object_type: str,
     object_id: uuid.UUID,
     data: SummaryData,
-) -> None:
-    """按 (org_id, site_id, object_type, object_id) 唯一键 UPSERT：增量重算是覆盖，不是追加。
+):
+    """构造 UPSERT 语句但不执行：让冲突键与更新列可以脱库断言（tests/test_upsert_sql_offline.py）。
 
-    org_id/site_id 显式写入（不再依赖数据库 server_default），保证汇总行的租户字段与源对象一致。
+    冲突键是四元组 (org_id, site_id, object_type, object_id)——租户进键，同一 object_id 在不同
+    租户下各成一行；冲突时只覆盖指标列，租户列与对象列不参与 SET，故覆盖不会把行搬到别的租户。
     """
     if object_type not in OBJECT_TYPES:
         raise ValueError(f"未知的 object_type: {object_type}")
@@ -168,12 +171,25 @@ def upsert_summary(
     update_cols = {
         k: getattr(stmt.excluded, k)
         for k in values
-        if k not in ("org_id", "site_id", "object_type", "object_id")
+        if k not in UPSERT_CONFLICT_COLUMNS
     }
-    stmt = stmt.on_conflict_do_update(
-        index_elements=["org_id", "site_id", "object_type", "object_id"], set_=update_cols
+    return stmt.on_conflict_do_update(
+        index_elements=list(UPSERT_CONFLICT_COLUMNS), set_=update_cols
     )
-    session.execute(stmt)
+
+
+def upsert_summary(
+    session: OrmSession,
+    scope: TenantScope,
+    object_type: str,
+    object_id: uuid.UUID,
+    data: SummaryData,
+) -> None:
+    """按 (org_id, site_id, object_type, object_id) 唯一键 UPSERT：增量重算是覆盖，不是追加。
+
+    org_id/site_id 显式写入（不再依赖数据库 server_default），保证汇总行的租户字段与源对象一致。
+    """
+    session.execute(build_upsert_stmt(scope, object_type, object_id, data))
 
 
 def recompute_and_store(

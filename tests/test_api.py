@@ -90,3 +90,34 @@ def test_other_tenant_sees_404(session, scope, other_scope, seeded):
         f"/api/internal/academy/review-summary/course/{course.id}", headers=_headers(other_scope)
     )
     assert resp.status_code == 404
+
+
+def test_internal_signature_enforced_when_secret_configured(session, scope, seeded, monkeypatch):
+    """配了共享密钥后，明文租户头不够：必须再带绑定该租户对的 HMAC，否则 401。"""
+    from app.api import expected_signature
+
+    course = seeded["course"]
+    recompute_and_store(session, scope, OBJECT_COURSE, course.id)
+    session.commit()
+    monkeypatch.setenv("ACAD_INTERNAL_SECRET", "test-secret")
+    client = _client(session)
+    url = f"/api/internal/academy/review-summary/course/{course.id}"
+
+    # 只有租户头、没有签名：拒绝（fail-closed，不降级成匿名放行）
+    assert client.get(url, headers=_headers(scope)).status_code == 401
+    # 签名不对：拒绝
+    wrong = dict(_headers(scope))
+    wrong["X-Internal-Signature"] = "0" * 64
+    assert client.get(url, headers=wrong).status_code == 401
+    # 正确签名：放行
+    good = dict(_headers(scope))
+    good["X-Internal-Signature"] = expected_signature(
+        "test-secret", str(scope.org_id), str(scope.site_id)
+    )
+    assert client.get(url, headers=good).status_code == 200
+    # 签名绑定租户：换成另一个租户的签名不能读到本租户数据
+    other = dict(_headers(scope))
+    other["X-Internal-Signature"] = expected_signature(
+        "test-secret", str(uuid.uuid4()), str(scope.site_id)
+    )
+    assert client.get(url, headers=other).status_code == 401

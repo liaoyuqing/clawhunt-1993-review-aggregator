@@ -2,9 +2,9 @@ command: C:\Users\Administrator\.venvs\hf-bgm\Scripts\python.exe -m pytest -q -r
 cwd: repository root
 python: 3.11.9
 ACAD_DATABASE_URL: <unset>
-generated_at: 2026-12-01T15:45:27
+generated_at: 2026-12-01T16:06:46
 
-ssssss...sssssssssssss...sssss                                           [100%]
+ssssss...sssssssssssssss...sssss...                                      [100%]
 ============================== warnings summary ===============================
 C:\Users\Administrator\.venvs\hf-bgm\Lib\site-packages\starlette\testclient.py:40
   C:\Users\Administrator\.venvs\hf-bgm\Lib\site-packages\starlette\testclient.py:40: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
@@ -25,6 +25,8 @@ SKIPPED [1] tests\test_api.py:53: ACAD_DATABASE_URL 未设置，跳过真库用�
 SKIPPED [1] tests\test_api.py:61: ACAD_DATABASE_URL 未设置，跳过真库用例
 SKIPPED [1] tests\test_api.py:70: ACAD_DATABASE_URL 未设置，跳过真库用例
 SKIPPED [1] tests\test_api.py:83: ACAD_DATABASE_URL 未设置，跳过真库用例
+SKIPPED [1] tests\test_api.py:95: ACAD_DATABASE_URL 未设置，跳过真库用例
+SKIPPED [1] tests\test_daily_lock.py:10: ACAD_DATABASE_URL 未设置，跳过真库用例
 SKIPPED [1] tests\test_events.py:20: ACAD_DATABASE_URL 未设置，跳过真库用例
 SKIPPED [1] tests\test_events.py:42: ACAD_DATABASE_URL 未设置，跳过真库用例
 SKIPPED [1] tests\test_instructor.py:23: ACAD_DATABASE_URL 未设置，跳过真库用例
@@ -36,12 +38,12 @@ SKIPPED [1] tests\test_tenant_isolation.py:105: ACAD_DATABASE_URL 未设置，�
 SKIPPED [1] tests\test_tenant_isolation.py:132: ACAD_DATABASE_URL 未设置，跳过真库用例
 SKIPPED [1] tests\test_tenant_isolation.py:150: ACAD_DATABASE_URL 未设置，跳过真库用例
 SKIPPED [1] tests\test_tenant_isolation.py:161: ACAD_DATABASE_URL 未设置，跳过真库用例
-6 passed, 24 skipped, 1 warning in 0.47s
+9 passed, 26 skipped, 1 warning in 0.58s
 
 C:\Users\Administrator\.venvs\hf-bgm\Lib\site-packages\pytest_asyncio\plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
 The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
 
   warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
 
-last_line: 6 passed, 24 skipped, 1 warning in 0.47s
+last_line: 9 passed, 26 skipped, 1 warning in 0.58s
 exit_code: 0
