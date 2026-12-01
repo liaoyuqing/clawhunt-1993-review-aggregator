@@ -60,14 +60,14 @@ python -m pytest -q -rs            # 不设 ACAD_DATABASE_URL：真库用例被 
 预期末行（真实运行）：
 
 ```
-29 passed, 1 warning in 47.06s     # 连真库（ACAD_DATABASE_URL 已设置）
-6 passed, 23 skipped, 1 warning in 1.97s   # 未设置 ACAD_DATABASE_URL
+30 passed, 1 warning in 47.44s     # 连真库（ACAD_DATABASE_URL 已设置）
+6 passed, 24 skipped, 1 warning in 0.47s   # 未设置 ACAD_DATABASE_URL
 ```
 
 注意 `pytest.ini` **没有**写死 `addopts`：命令行叠两个 `-q` 会变成 `-qq`，pytest 会吞掉末行汇总行。
-请带 `-rs`，以便区分「真跑过」与「被跳过」。JUnit 计数见 `docs/checks/junit.xml`（`tests=29 failures=0 errors=0 skipped=0`）。
+请带 `-rs`，以便区分「真跑过」与「被跳过」。JUnit 计数见 `docs/checks/junit.xml`（`tests=30 failures=0 errors=0 skipped=0`）。
 
-测试在隔离 schema 内建表、用完即删，不会污染 `public`。若未设置 `ACAD_DATABASE_URL`，真库用例被 conftest 跳过（`6 passed, 23 skipped`），不假装通过。
+测试在隔离 schema 内建表、用完即删，不会污染 `public`。若未设置 `ACAD_DATABASE_URL`，真库用例被 conftest 跳过（`6 passed, 24 skipped`），不假装通过。
 
 ### 无数据库时的离线自检
 
@@ -104,7 +104,7 @@ app/
   jobs/daily_recalc.py  # 每日 03:00 入口 run_daily_recalc()
 tools/             # run_tests.py / run_tests_nodb.py / run_offline_selftest.py / run_demo.py / run_cmd.py
 alembic/           # 迁移（0001_initial）
-tests/             # 29 个用例（含反向对照、top_tags 白名单、租户隔离）
+tests/             # 30 个用例（含反向对照、top_tags 白名单、租户隔离）
 scripts/demo.py    # 端到端演示
 docs/checks/       # 实跑日志与 AC 证据
 ```

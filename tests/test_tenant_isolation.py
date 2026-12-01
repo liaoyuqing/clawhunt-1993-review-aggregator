@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from decimal import Decimal
 
 from sqlalchemy import select
 
@@ -11,6 +12,7 @@ from app.constants import OBJECT_COURSE, OBJECT_INSTRUCTOR
 from app.jobs.daily_recalc import list_tenants
 from app.models import Course, CourseSession, Review, ReviewSummary
 from app.recalc import run_full_recalc
+from app.tenant import TenantScope
 
 
 def _seed(session, scope, *, code, instructor, overalls, tag="内容实用"):
@@ -154,3 +156,53 @@ def test_daily_job_enumerates_all_tenants(session, scope, other_scope):
     assert scope.as_tuple() in pairs
     assert other_scope.as_tuple() in pairs
     assert len(tenants) == len(pairs)  # 去重
+
+
+def test_daily_job_covers_tenant_with_only_leftover_summary(session):
+    """源数据已删、只剩汇总行的租户也要被枚举到，并在全量校正里被清零。
+
+    这是 defect 的回归用例：只从 acad_course / acad_session 枚举租户时，这种租户
+    永远不会被访问，残留汇总行永远不会被校正。
+    """
+    orphan = TenantScope(
+        org_id=uuid.UUID("55555555-5555-4555-8555-555555555555"),
+        site_id=uuid.UUID("66666666-6666-4666-8666-666666666666"),
+    )
+    stale_object = uuid.uuid4()
+    session.add(
+        ReviewSummary(
+            object_type=OBJECT_COURSE,
+            object_id=stale_object,
+            visible_count=7,
+            avg_overall=Decimal("5.0"),
+            avg_content=Decimal("5.0"),
+            avg_instructor=Decimal("5.0"),
+            avg_organization=Decimal("5.0"),
+            distribution={"1": 0, "2": 0, "3": 0, "4": 0, "5": 7},
+            top_tags=["内容实用"],
+            org_id=orphan.org_id,
+            site_id=orphan.site_id,
+        )
+    )
+    session.commit()
+    # 该租户没有任何 course / session 行，只有这一条汇总
+    assert session.scalar(select(Course).where(Course.org_id == orphan.org_id)) is None
+    assert session.scalar(select(CourseSession).where(CourseSession.org_id == orphan.org_id)) is None
+
+    tenants = list_tenants(session)
+    assert orphan.as_tuple() in {t.as_tuple() for t in tenants}
+
+    report = run_full_recalc(session, orphan)
+    session.commit()
+    assert report.checked >= 1
+    row = session.scalar(
+        select(ReviewSummary).where(
+            ReviewSummary.org_id == orphan.org_id,
+            ReviewSummary.object_type == OBJECT_COURSE,
+            ReviewSummary.object_id == stale_object,
+        )
+    )
+    assert row is not None  # 不是删行，是按全量结果覆盖成空值
+    assert row.visible_count == 0
+    assert row.avg_overall is None
+    assert report.drifted_rows == 1

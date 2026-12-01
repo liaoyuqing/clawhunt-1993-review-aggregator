@@ -2,7 +2,7 @@
   "environment": {
     "python": "3.11.9",
     "postgresql": "PostgreSQL 16.16",
-    "database": "本单专用库 clawhunt1993_r2（未使用共享 dazi_test16）",
+    "database": "本单专用库 clawhunt1993_r3（未使用共享 dazi_test16）",
     "cwd": "repository root"
   },
   "checks": [
@@ -34,8 +34,8 @@
       "id": "pytest",
       "command": "python -m pytest -q -rs (ACAD_DATABASE_URL set)",
       "cwd": "repository root",
-      "summary_line": "29 passed, 1 warning in 46.24s",
-      "junit": "tests=29 failures=0 errors=0 skipped=0",
+      "summary_line": "30 passed, 1 warning in 47.44s",
+      "junit": "tests=30 failures=0 errors=0 skipped=0",
       "exit_code": 0,
       "log": "docs/checks/pytest-full.log",
       "junit_log": "docs/checks/junit.xml"
@@ -44,7 +44,7 @@
       "id": "pytest-no-db-url",
       "command": "python -m pytest -q -rs (ACAD_DATABASE_URL unset)",
       "cwd": "repository root",
-      "summary_line": "6 passed, 23 skipped, 1 warning in 0.74s",
+      "summary_line": "6 passed, 24 skipped, 1 warning in 0.47s",
       "note": "conftest 在缺变量时 skip 真库用例；带 -rs 才看得见 skip 原因",
       "exit_code": 0,
       "log": "docs/checks/pytest-no-db-url.log"
