@@ -52,6 +52,15 @@ MODES = {
 }
 
 
+def db_name() -> str:
+    """从 ACAD_DATABASE_URL 取库名；未设置则显式说明（不猜、不写死）。"""
+    url = os.environ.get("ACAD_DATABASE_URL", "")
+    if not url:
+        return "未设置 ACAD_DATABASE_URL（本文件里的 db 口径数字不是这次跑出来的）"
+    tail = url.rsplit("/", 1)[-1]
+    return f"{tail}（本单专用库，未使用共享 dazi_test16）"
+
+
 def _env(unset_db: bool) -> dict[str, str]:
     env = dict(os.environ)
     if unset_db:
@@ -124,6 +133,11 @@ def update_manifest(results: list[dict]) -> None:
                 )
                 entry["junit_log"] = "docs/checks/junit.xml"
     data["checks"] = [by_id[k] for k in by_id]
+    env = data.setdefault("environment", {})
+    env["python"] = sys.version.split()[0]
+    env["database"] = db_name()
+    env["cwd"] = "repository root"
+    env["seconds_note"] = "秒数随机器与冷热缓存浮动；判据是 passed 数与 exit_code，不是秒数"
     MANIFEST.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 

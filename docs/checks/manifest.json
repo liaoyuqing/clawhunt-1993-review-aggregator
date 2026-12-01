@@ -2,8 +2,9 @@
   "environment": {
     "python": "3.11.9",
     "postgresql": "PostgreSQL 16.16",
-    "database": "本单专用库 clawhunt1993_r11（未使用共享 dazi_test16）",
-    "cwd": "repository root"
+    "database": "clawhunt1993_fromzero（本单专用库，未使用共享 dazi_test16）",
+    "cwd": "repository root",
+    "seconds_note": "秒数随机器与冷热缓存浮动；判据是 passed 数与 exit_code，不是秒数"
   },
   "checks": [
     {
