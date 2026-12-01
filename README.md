@@ -62,14 +62,14 @@ python -m pytest -q -rs            # 不设 ACAD_DATABASE_URL：真库用例被 
 预期末行（真实运行）：
 
 ```
-39 passed, 1 warning in 59.41s     # 连真库（ACAD_DATABASE_URL 已设置）
-9 passed, 30 skipped, 1 warning in 0.50s   # 未设置 ACAD_DATABASE_URL
+40 passed, 1 warning in 61.50s     # 连真库（ACAD_DATABASE_URL 已设置）
+9 passed, 31 skipped, 1 warning in 0.50s   # 未设置 ACAD_DATABASE_URL
 ```
 
 注意 `pytest.ini` **没有**写死 `addopts`：命令行叠两个 `-q` 会变成 `-qq`，pytest 会吞掉末行汇总行。
-请带 `-rs`，以便区分「真跑过」与「被跳过」。JUnit 计数见 `docs/checks/junit.xml`（`tests=39 failures=0 errors=0 skipped=0`）。
+请带 `-rs`，以便区分「真跑过」与「被跳过」。JUnit 计数见 `docs/checks/junit.xml`（`tests=40 failures=0 errors=0 skipped=0`）。
 
-测试在隔离 schema 内建表、用完即删，不会污染 `public`。若未设置 `ACAD_DATABASE_URL`，真库用例被 conftest 跳过（`9 passed, 30 skipped`），不假装通过。
+测试在隔离 schema 内建表、用完即删，不会污染 `public`。若未设置 `ACAD_DATABASE_URL`，真库用例被 conftest 跳过（`9 passed, 31 skipped`），不假装通过。
 
 ### 无数据库时的离线自检
 
@@ -79,7 +79,7 @@ python -m pytest -q -rs            # 不设 ACAD_DATABASE_URL：真库用例被 
 python -m pytest tests/test_rounding.py tests/test_aggregator.py tests/test_upsert_sql_offline.py -q   # 8 passed in 0.05s
 ```
 
-这三个文件不碰数据库（`test_rounding.py` 验 `round_half_up_1dp`，`test_aggregator.py` 验 `summarize()`，`test_upsert_sql_offline.py` 把 UPSERT 编译成 SQL 后断言冲突键与 SET 列表，不执行 SQL）。
+这三个文件不碰数据库（共 8 条，2+3+3）：`test_rounding.py` 验 `round_half_up_1dp`，`test_aggregator.py` 验 `summarize()`，`test_upsert_sql_offline.py` 把 UPSERT 编译成 SQL 后断言冲突键与 SET 列表，不执行 SQL）。
 AC2 的**落库口径**（`Numeric(3,1)` + 真实 PG 读回）仍需真库，见 `tests/test_ac2_rounding_db.py` 与 `docs/checks/pytest-full.log`。
 离线自检日志：`docs/checks/pytest-offline-selftest.log`。
 
@@ -106,7 +106,7 @@ app/
   jobs/daily_recalc.py  # 每日 03:00 入口 run_daily_recalc()
 tools/             # run_tests.py / run_tests_nodb.py / run_offline_selftest.py / run_demo.py / run_cmd.py
 alembic/           # 迁移（0001_initial）
-tests/             # 39 个用例（含反向对照、top_tags 白名单、租户隔离）
+tests/             # 40 个用例（含反向对照、top_tags 白名单、租户隔离）
 scripts/demo.py    # 端到端演示
 docs/checks/       # 实跑日志与 AC 证据
 ```

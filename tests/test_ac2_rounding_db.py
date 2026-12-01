@@ -58,3 +58,28 @@ def test_4_24_stored_as_4_2(session, scope):
     recompute_and_store(session, scope, OBJECT_COURSE, c.id)
     session.commit()
     assert str(_read(session, scope, c.id).avg_overall) == "4.2"
+
+
+def test_rating_check_constraint_rejects_out_of_range(session, scope):
+    """1–5 由库层 CHECK 兜住：越界评分插不进去，故 distribution 只会出现 1–5 的键。"""
+    import pytest
+    from sqlalchemy.exc import IntegrityError
+
+    c = _seed(session, scope, [5])
+    session.commit()
+    bad = Review(
+        course_id=c.id,
+        session_id=session.scalars(select(CourseSession.id).where(CourseSession.course_id == c.id)).first(),
+        member_ref="bad-6",
+        status="visible",
+        overall_rating=6,
+        content_rating=3,
+        instructor_rating=3,
+        organization_rating=3,
+        org_id=scope.org_id,
+        site_id=scope.site_id,
+    )
+    session.add(bad)
+    with pytest.raises(IntegrityError):
+        session.commit()
+    session.rollback()

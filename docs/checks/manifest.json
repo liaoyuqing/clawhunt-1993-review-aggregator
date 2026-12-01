@@ -2,7 +2,7 @@
   "environment": {
     "python": "3.11.9",
     "postgresql": "PostgreSQL 16.16",
-    "database": "本单专用库 clawhunt1993_r9（未使用共享 dazi_test16）",
+    "database": "本单专用库 clawhunt1993_r11（未使用共享 dazi_test16）",
     "cwd": "repository root"
   },
   "checks": [
@@ -34,8 +34,8 @@
       "id": "pytest",
       "command": "python -m pytest -q -rs (ACAD_DATABASE_URL set)",
       "cwd": "repository root",
-      "summary_line": "39 passed, 1 warning in 59.41s",
-      "junit": "tests=39 failures=0 errors=0 skipped=0",
+      "summary_line": "40 passed, 1 warning in 61.50s",
+      "junit": "tests=40 failures=0 errors=0 skipped=0",
       "exit_code": 0,
       "log": "docs/checks/pytest-full.log",
       "junit_log": "docs/checks/junit.xml"
@@ -44,7 +44,7 @@
       "id": "pytest-no-db-url",
       "command": "python -m pytest -q -rs (ACAD_DATABASE_URL unset)",
       "cwd": "repository root",
-      "summary_line": "9 passed, 30 skipped, 1 warning in 0.50s",
+      "summary_line": "9 passed, 31 skipped, 1 warning in 0.50s",
       "note": "conftest 在缺变量时 skip 真库用例；带 -rs 才看得见 skip 原因",
       "exit_code": 0,
       "log": "docs/checks/pytest-no-db-url.log"
@@ -53,7 +53,7 @@
       "id": "offline-selftest",
       "command": "python -m pytest tests/test_rounding.py tests/test_aggregator.py tests/test_upsert_sql_offline.py -q -rs (ACAD_DATABASE_URL unset)",
       "cwd": "repository root",
-      "summary_line": "8 passed in 0.06s",
+      "summary_line": "8 passed in 0.05s",
       "note": "无数据库环境下的核心语义自检；AC2 落库口径仍需真库",
       "exit_code": 0,
       "log": "docs/checks/pytest-offline-selftest.log"
