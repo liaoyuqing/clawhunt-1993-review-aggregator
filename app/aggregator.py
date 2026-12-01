@@ -93,6 +93,7 @@ def _visible_reviews_for(
     """
     base = select(Review).where(
         Review.status == STATUS_VISIBLE,
+        Review.deleted_at.is_(None),
         Review.org_id == scope.org_id,
         Review.site_id == scope.site_id,
     )
@@ -114,6 +115,7 @@ def _sessions_for_instructor(
 ) -> list[uuid.UUID]:
     """返回该讲师在本租户内担任 lead 或 co 的所有课期 id（集合去重，评价不会重复计入）。"""
     tenant = (
+        CourseSession.deleted_at.is_(None),
         CourseSession.org_id == scope.org_id,
         CourseSession.site_id == scope.site_id,
     )

@@ -84,13 +84,19 @@ def _target_keys(session: OrmSession, scope: TenantScope) -> list[tuple[str, uui
     """
     keys: list[tuple[str, uuid.UUID]] = []
     for cid in session.scalars(
-        select(Course.id).where(Course.org_id == scope.org_id, Course.site_id == scope.site_id)
+        select(Course.id).where(
+            Course.deleted_at.is_(None),
+            Course.org_id == scope.org_id,
+            Course.site_id == scope.site_id,
+        )
     ).all():
         keys.append((OBJECT_COURSE, cid))
     instructor_ids: set[uuid.UUID] = set()
     for sid, lead, co in session.execute(
         select(CourseSession.id, CourseSession.lead_instructor_id, CourseSession.co_instructor_ids).where(
-            CourseSession.org_id == scope.org_id, CourseSession.site_id == scope.site_id
+            CourseSession.deleted_at.is_(None),
+            CourseSession.org_id == scope.org_id,
+            CourseSession.site_id == scope.site_id,
         )
     ).all():
         keys.append((OBJECT_SESSION, sid))

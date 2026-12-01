@@ -6,10 +6,10 @@
 
 - 监听 `academy.review.changed` 事件，增量重算 **课程级 / 课期级 / 讲师级** 汇总。
 - 汇总写入 `acad_review_summary`（`object_type` ∈ {course, session, instructor}，唯一键 `(org_id, site_id, object_type, object_id)`，重算走 UPSERT）。
-- 只统计 `status=visible` 的评价；均分保留 1 位小数、**四舍五入（ROUND_HALF_UP）**。
+- 只统计 `status=visible` 且 `deleted_at IS NULL` 的评价（软删不物理删）；均分保留 1 位小数、**四舍五入（ROUND_HALF_UP）**。
 - 讲师级汇总按该讲师担任 `lead` 或 `co` 的**课期并集**计算，同一评价在集合去重后不重复计入。
 - 内部查询接口：`GET /api/internal/academy/review-summary/{object_type}/{object_id}`（租户由 `X-Org-Id` / `X-Site-Id` 头给出，配密钥后另需 `X-Internal-Signature` + `X-Internal-Ts`）。
-- 每日 03:00 全量校正 `run_daily_recalc()`：按租户枚举 → 逐租户全量重算 → 与现有汇总逐字段比对 → 不一致以全量为准覆盖并写差异日志 `acad_review_recalc_diff`。
+- 每日 03:00 全量校正 `run_daily_recalc()`：按租户枚举 → 逐租户全量重算（目标键 = 源表现有对象 ∪ 已存在的汇总行，故讲师不再带课期、源对象已软删的残留汇总也会被重算成空值）→ 与现有汇总逐字段比对 → 不一致以全量为准覆盖并写差异日志 `acad_review_recalc_diff`。
 
 ## 多租户隔离（重要）
 
@@ -62,14 +62,14 @@ python -m pytest -q -rs            # 不设 ACAD_DATABASE_URL：真库用例被 
 预期末行（真实运行）：
 
 ```
-37 passed, 1 warning in 54.01s     # 连真库（ACAD_DATABASE_URL 已设置）
-9 passed, 28 skipped, 1 warning in 0.49s   # 未设置 ACAD_DATABASE_URL
+39 passed, 1 warning in 59.41s     # 连真库（ACAD_DATABASE_URL 已设置）
+9 passed, 30 skipped, 1 warning in 0.50s   # 未设置 ACAD_DATABASE_URL
 ```
 
 注意 `pytest.ini` **没有**写死 `addopts`：命令行叠两个 `-q` 会变成 `-qq`，pytest 会吞掉末行汇总行。
-请带 `-rs`，以便区分「真跑过」与「被跳过」。JUnit 计数见 `docs/checks/junit.xml`（`tests=37 failures=0 errors=0 skipped=0`）。
+请带 `-rs`，以便区分「真跑过」与「被跳过」。JUnit 计数见 `docs/checks/junit.xml`（`tests=39 failures=0 errors=0 skipped=0`）。
 
-测试在隔离 schema 内建表、用完即删，不会污染 `public`。若未设置 `ACAD_DATABASE_URL`，真库用例被 conftest 跳过（`9 passed, 28 skipped`），不假装通过。
+测试在隔离 schema 内建表、用完即删，不会污染 `public`。若未设置 `ACAD_DATABASE_URL`，真库用例被 conftest 跳过（`9 passed, 30 skipped`），不假装通过。
 
 ### 无数据库时的离线自检
 
@@ -106,7 +106,7 @@ app/
   jobs/daily_recalc.py  # 每日 03:00 入口 run_daily_recalc()
 tools/             # run_tests.py / run_tests_nodb.py / run_offline_selftest.py / run_demo.py / run_cmd.py
 alembic/           # 迁移（0001_initial）
-tests/             # 37 个用例（含反向对照、top_tags 白名单、租户隔离）
+tests/             # 39 个用例（含反向对照、top_tags 白名单、租户隔离）
 scripts/demo.py    # 端到端演示
 docs/checks/       # 实跑日志与 AC 证据
 ```
