@@ -5,10 +5,13 @@
     "cwd": "repository root"
   },
   "checks": [
-    {"id": "alembic-upgrade", "command": "python -m alembic upgrade head", "cwd": "repository root", "last_line": "Running upgrade  -> 0001_initial, Initial schema", "exit_code": 0, "log": "docs/checks/alembic-upgrade.log"},
-    {"id": "alembic-downgrade", "command": "python -m alembic downgrade -1", "cwd": "repository root", "last_line": "Running downgrade 0001_initial ->", "exit_code": 0, "log": "docs/checks/alembic-downgrade.log"},
-    {"id": "alembic-upgrade-again", "command": "python -m alembic upgrade head", "cwd": "repository root", "last_line": "Running upgrade  -> 0001_initial, Initial schema", "exit_code": 0, "log": "docs/checks/alembic-upgrade-again.log"},
-    {"id": "pytest", "command": "python -m pytest -q", "cwd": "repository root", "last_line": "21 passed, 1 warning in 49.48s", "exit_code": 0, "log": "docs/checks/pytest-full.log"},
+    {"id": "alembic-upgrade", "command": "python -m alembic upgrade head", "cwd": "repository root", "last_line": "INFO  [alembic.runtime.migration] Running upgrade  -> 0001_initial, Initial schema: course/session/review source tables + summary + recalc diff.", "exit_code": 0, "log": "docs/checks/alembic-upgrade.log"},
+    {"id": "alembic-downgrade", "command": "python -m alembic downgrade -1", "cwd": "repository root", "last_line": "INFO  [alembic.runtime.migration] Running downgrade 0001_initial -> , Initial schema: course/session/review source tables + summary + recalc diff.", "exit_code": 0, "log": "docs/checks/alembic-downgrade.log"},
+    {"id": "alembic-upgrade-again", "command": "python -m alembic upgrade head", "cwd": "repository root", "last_line": "INFO  [alembic.runtime.migration] Running upgrade  -> 0001_initial, Initial schema: course/session/review source tables + summary + recalc diff.", "exit_code": 0, "log": "docs/checks/alembic-upgrade-again.log"},
+    {"id": "pytest", "command": "python -m pytest -rs  (ACAD_DATABASE_URL set; ACAD database clawhunt1993)", "cwd": "repository root", "last_line": "22 passed, 1 warning in 57.76s", "junit": "tests=22 failures=0 errors=0 skipped=0", "exit_code": 0, "log": "docs/checks/pytest-full.log", "junit_log": "docs/checks/junit.xml"},
+    {"id": "pytest-no-db-url", "command": "python -m pytest -rs  (ACAD_DATABASE_URL unset)", "cwd": "repository root", "summary_line": "6 passed, 16 skipped, 1 warning in 0.89s", "note": "conftest 在缺变量时 skip 真库用例；带 -rs 才看得见 skip 原因", "exit_code": 0, "log": "docs/checks/pytest-no-db-url.log"},
+    {"id": "ac2-offline", "command": "python -m pytest tests/test_ac2_rounding_db.py -rs", "cwd": "repository root", "last_line": "2 passed in 9.21s", "skipped": 0, "exit_code": 0},
+    {"id": "tag-whitelist", "command": "python -m pytest tests/test_tag_whitelist.py -rs", "cwd": "repository root", "last_line": "1 passed in 0.03s", "exit_code": 0},
     {"id": "demo", "command": "python -m scripts.demo", "cwd": "repository root", "last_line": "ac-evidence.json written", "exit_code": 0, "log": "docs/checks/demo-run.log"},
     {"id": "ac-evidence", "command": "(read produced by demo)", "cwd": "repository root", "last_line": "3 ACs recorded", "exit_code": 0, "log": "docs/checks/ac-evidence.json"}
   ]

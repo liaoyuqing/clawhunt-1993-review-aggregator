@@ -1,0 +1,29 @@
+ssssss...ssssssssss...                                                   [100%]
+============================== warnings summary ===============================
+C:\Users\Administrator\.venvs\hf-bgm\Lib\site-packages\starlette\testclient.py:40
+  C:\Users\Administrator\.venvs\hf-bgm\Lib\site-packages\starlette\testclient.py:40: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+SKIPPED [1] tests\test_ac1_hide_star.py:19: ACAD_DATABASE_URL δ���ã������������
+SKIPPED [1] tests\test_ac1_hide_star.py:43: ACAD_DATABASE_URL δ���ã������������
+SKIPPED [1] tests\test_ac2_rounding_db.py:40: ACAD_DATABASE_URL δ���ã������������
+SKIPPED [1] tests\test_ac2_rounding_db.py:48: ACAD_DATABASE_URL δ���ã������������
+SKIPPED [1] tests\test_ac3_full_recalc.py:11: ACAD_DATABASE_URL δ���ã������������
+SKIPPED [1] tests\test_ac3_full_recalc.py:55: ACAD_DATABASE_URL δ���ã������������
+SKIPPED [1] tests\test_api.py:17: ACAD_DATABASE_URL δ���ã������������
+SKIPPED [1] tests\test_api.py:30: ACAD_DATABASE_URL δ���ã������������
+SKIPPED [1] tests\test_api.py:36: ACAD_DATABASE_URL δ���ã������������
+SKIPPED [1] tests\test_api.py:42: ACAD_DATABASE_URL δ���ã������������
+SKIPPED [1] tests\test_events.py:14: ACAD_DATABASE_URL δ���ã������������
+SKIPPED [1] tests\test_events.py:30: ACAD_DATABASE_URL δ���ã������������
+SKIPPED [1] tests\test_instructor.py:21: ACAD_DATABASE_URL δ���ã������������
+SKIPPED [1] tests\test_instructor.py:44: ACAD_DATABASE_URL δ���ã������������
+SKIPPED [1] tests\test_reverse_controls.py:14: ACAD_DATABASE_URL δ���ã������������
+SKIPPED [1] tests\test_reverse_controls.py:46: ACAD_DATABASE_URL δ���ã������������
+6 passed, 16 skipped, 1 warning in 0.89s
+C:\Users\Administrator\.venvs\hf-bgm\Lib\site-packages\pytest_asyncio\plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))

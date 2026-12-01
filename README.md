@@ -43,16 +43,18 @@ python -m alembic upgrade head      # 再升级，预期末行: Running upgrade 
 ## 运行测试
 
 ```
-python -m pytest -q
+python -m pytest -rs
 ```
 
 预期末行（真实运行）：
 
 ```
-21 passed, 1 warning in 49.48s
+22 passed, 1 warning in 62.48s
 ```
 
-测试在隔离 schema 内建表、用完即删，不会污染 `public`。若未设置 `ACAD_DATABASE_URL`，用例会 skip（不假装通过）。
+注意 `pytest.ini` 已带 `addopts = -q`，命令行不要再重复加 `-q`（会叠成 `-qq` 吞掉汇总行）；请带 `-rs`，以便区分「真跑过」与「被跳过」。JUnit 计数可在 `docs/checks/junit.xml` 看到（`tests=22 failures=0 errors=0 skipped=0`）。
+
+测试在隔离 schema 内建表、用完即删，不会污染 `public`。若未设置 `ACAD_DATABASE_URL`，会得到 `6 passed, 16 skipped`（日志 `docs/checks/pytest-no-db-url.log`），不假装通过。
 
 ## 端到端演示（AC1/AC2/AC3 机器可读证据）
 
@@ -74,8 +76,9 @@ app/
   recalc.py        # 全量校正 + 差异日志
   api.py           # 内部查询接口
   jobs/daily_recalc.py  # 每日 03:00 入口 run_daily_recalc()
+tools/             # run_tests.py：跑全量用例并写 pytest-full.log / junit.xml
 alembic/           # 迁移（0001_initial）
-tests/             # 21 个用例（含反向对照）
+tests/             # 22 个用例（含反向对照与 top_tags 白名单）
 scripts/demo.py    # 端到端演示
 docs/checks/       # 实跑日志与 AC 证据
 ```
@@ -90,4 +93,4 @@ docs/checks/       # 实跑日志与 AC 证据
 
 - 均分 0 条可见评价时为 `NULL`（而非 0），由 `round_half_up_1dp(total, 0) -> None` 保证。
 - `distribution` 恒含 1–5 五个键，某档为 0 也保留。
-- `top_tags` 只取预设短语，按「出现次数降序、同频按预设下标升序」取前 5。
+- `top_tags` 只取预设短语，按「出现次数降序、同频按预设下标升序」取前 5；`summarize()` 内 `if tag in PRESET_TAGS` 白名单过滤，自由文本（含 `<script>` 一类载荷）一律丢弃、不进库，见 `tests/test_tag_whitelist.py`。
