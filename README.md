@@ -8,7 +8,7 @@
 - 汇总写入 `acad_review_summary`（`object_type` ∈ {course, session, instructor}，唯一键 `(org_id, site_id, object_type, object_id)`，重算走 UPSERT）。
 - 只统计 `status=visible` 的评价；均分保留 1 位小数、**四舍五入（ROUND_HALF_UP）**。
 - 讲师级汇总按该讲师担任 `lead` 或 `co` 的**课期并集**计算，同一评价在集合去重后不重复计入。
-- 内部查询接口：`GET /api/internal/academy/review-summary/{object_type}/{object_id}`（租户由 `X-Org-Id` / `X-Site-Id` 头给出）。
+- 内部查询接口：`GET /api/internal/academy/review-summary/{object_type}/{object_id}`（租户由 `X-Org-Id` / `X-Site-Id` 头给出，配密钥后另需 `X-Internal-Signature` + `X-Internal-Ts`）。
 - 每日 03:00 全量校正 `run_daily_recalc()`：按租户枚举 → 逐租户全量重算 → 与现有汇总逐字段比对 → 不一致以全量为准覆盖并写差异日志 `acad_review_recalc_diff`。
 
 ## 多租户隔离（重要）
@@ -19,7 +19,9 @@
 - 汇总行的 `org_id`/`site_id` **显式写入**，不再依赖数据库 `gen_random_uuid()` 默认值，因此汇总行租户字段与源对象一定一致。
 - 内部接口的租户来自上游网关鉴权后注入的 `X-Org-Id` / `X-Site-Id` 头；缺失或不是合法 UUID 一律 **422**，
   绝不回退到「全部租户」。别的租户持有同一个 `object_id` 时，本租户查到的是 **404**（不泄露存在性）。
-- 每日任务从 `acad_course` / `acad_session` 的 `(org_id, site_id)` 去重枚举租户，逐个调用单租户全量校正。
+  设置 `ACAD_INTERNAL_SECRET` 后还必须带 `X-Internal-Signature=HMAC-SHA256(secret, "org|site|ts")` 与 `X-Internal-Ts`（unix 秒，容差 ±300s）：
+  ts 过期即拒（压缩重放窗口）；`ACAD_INTERNAL_SECRET_PREVIOUS` 支持轮换期两把密钥并行，未配置时旧密钥立刻失效。
+- 每日任务从 `acad_course` / `acad_session` / `acad_review_summary` 三张表的 `(org_id, site_id)` 去重并集枚举租户（含只剩残留汇总、源数据已删的租户），逐个调用单租户全量校正；同一时刻只允许一轮（`pg_try_advisory_lock`），拿不到锁直接跳过。
 
 ## 依赖与运行环境
 
@@ -60,24 +62,24 @@ python -m pytest -q -rs            # 不设 ACAD_DATABASE_URL：真库用例被 
 预期末行（真实运行）：
 
 ```
-30 passed, 1 warning in 47.44s     # 连真库（ACAD_DATABASE_URL 已设置）
-6 passed, 24 skipped, 1 warning in 0.47s   # 未设置 ACAD_DATABASE_URL
+37 passed, 1 warning in 54.01s     # 连真库（ACAD_DATABASE_URL 已设置）
+9 passed, 28 skipped, 1 warning in 0.49s   # 未设置 ACAD_DATABASE_URL
 ```
 
 注意 `pytest.ini` **没有**写死 `addopts`：命令行叠两个 `-q` 会变成 `-qq`，pytest 会吞掉末行汇总行。
-请带 `-rs`，以便区分「真跑过」与「被跳过」。JUnit 计数见 `docs/checks/junit.xml`（`tests=30 failures=0 errors=0 skipped=0`）。
+请带 `-rs`，以便区分「真跑过」与「被跳过」。JUnit 计数见 `docs/checks/junit.xml`（`tests=37 failures=0 errors=0 skipped=0`）。
 
-测试在隔离 schema 内建表、用完即删，不会污染 `public`。若未设置 `ACAD_DATABASE_URL`，真库用例被 conftest 跳过（`6 passed, 24 skipped`），不假装通过。
+测试在隔离 schema 内建表、用完即删，不会污染 `public`。若未设置 `ACAD_DATABASE_URL`，真库用例被 conftest 跳过（`9 passed, 28 skipped`），不假装通过。
 
 ### 无数据库时的离线自检
 
 核心舍入语义与聚合口径是纯函数，在**没有任何数据库**的环境里也能验证：
 
 ```
-python -m pytest tests/test_rounding.py tests/test_aggregator.py -q     # 5 passed in 0.06s
+python -m pytest tests/test_rounding.py tests/test_aggregator.py tests/test_upsert_sql_offline.py -q   # 8 passed in 0.05s
 ```
 
-这两个文件不碰数据库（`tests/test_rounding.py` 直接验 `round_half_up_1dp`，`tests/test_aggregator.py` 验 `summarize()`）。
+这三个文件不碰数据库（`test_rounding.py` 验 `round_half_up_1dp`，`test_aggregator.py` 验 `summarize()`，`test_upsert_sql_offline.py` 把 UPSERT 编译成 SQL 后断言冲突键与 SET 列表，不执行 SQL）。
 AC2 的**落库口径**（`Numeric(3,1)` + 真实 PG 读回）仍需真库，见 `tests/test_ac2_rounding_db.py` 与 `docs/checks/pytest-full.log`。
 离线自检日志：`docs/checks/pytest-offline-selftest.log`。
 
@@ -104,7 +106,7 @@ app/
   jobs/daily_recalc.py  # 每日 03:00 入口 run_daily_recalc()
 tools/             # run_tests.py / run_tests_nodb.py / run_offline_selftest.py / run_demo.py / run_cmd.py
 alembic/           # 迁移（0001_initial）
-tests/             # 30 个用例（含反向对照、top_tags 白名单、租户隔离）
+tests/             # 37 个用例（含反向对照、top_tags 白名单、租户隔离）
 scripts/demo.py    # 端到端演示
 docs/checks/       # 实跑日志与 AC 证据
 ```

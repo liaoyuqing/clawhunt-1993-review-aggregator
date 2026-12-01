@@ -1,0 +1,47 @@
+{
+  "run_id": "0c53db96-6158-4a8a-bdcf-3e762a8f7050",
+  "tenant_count": 1,
+  "checked": 2,
+  "drifted_rows": 1,
+  "diffs": [
+    {
+      "object_type": "course",
+      "object_id": "7f51a01a-b645-463d-9df1-736a1d9c71bb",
+      "field_name": "visible_count",
+      "old_value": "99",
+      "new_value": "3"
+    },
+    {
+      "object_type": "course",
+      "object_id": "7f51a01a-b645-463d-9df1-736a1d9c71bb",
+      "field_name": "avg_overall",
+      "old_value": "1.0",
+      "new_value": "4.7"
+    }
+  ],
+  "tenants": [
+    {
+      "org_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "site_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "run_id": "0c53db96-6158-4a8a-bdcf-3e762a8f7050",
+      "checked": 2,
+      "drifted_rows": 1,
+      "diffs": [
+        {
+          "object_type": "course",
+          "object_id": "7f51a01a-b645-463d-9df1-736a1d9c71bb",
+          "field_name": "visible_count",
+          "old_value": "99",
+          "new_value": "3"
+        },
+        {
+          "object_type": "course",
+          "object_id": "7f51a01a-b645-463d-9df1-736a1d9c71bb",
+          "field_name": "avg_overall",
+          "old_value": "1.0",
+          "new_value": "4.7"
+        }
+      ]
+    }
+  ]
+}
