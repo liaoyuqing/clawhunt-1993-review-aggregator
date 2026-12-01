@@ -23,9 +23,11 @@
     "correct_value": "4.7",
     "corrupted_to": "1.0",
     "restored_to": "4.7",
+    "tenant_count": 1,
     "drifted_rows": 1,
     "diff_count": 2,
-    "diff_log": "docs\\checks\\daily-recalc-0f67e997-cce5-417f-a4da-ae3a3cab874c.json",
-    "evidence": "docs/checks/daily-recalc-0f67e997-cce5-417f-a4da-ae3a3cab874c.json"
+    "diff_log": "docs\\checks\\daily-recalc-dfb46924-bf5d-4325-b522-985e6e01be37.json",
+    "evidence": "docs/checks/daily-recalc-dfb46924-bf5d-4325-b522-985e6e01be37.json"
   }
 ]
+[stderr tail]

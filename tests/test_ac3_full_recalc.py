@@ -8,13 +8,15 @@ from app.models import RecalcDiff, ReviewSummary
 from app.recalc import run_full_recalc
 
 
-def test_daily_full_recalc_fixes_drift(session, seeded):
+def test_daily_full_recalc_fixes_drift(session, scope, seeded):
     course = seeded["course"]
-    recompute_and_store(session, OBJECT_COURSE, course.id)
+    recompute_and_store(session, scope, OBJECT_COURSE, course.id)
     session.commit()
 
     row = session.scalar(
         select(ReviewSummary).where(
+            ReviewSummary.org_id == scope.org_id,
+            ReviewSummary.site_id == scope.site_id,
             ReviewSummary.object_type == OBJECT_COURSE,
             ReviewSummary.object_id == course.id,
         )
@@ -25,11 +27,13 @@ def test_daily_full_recalc_fixes_drift(session, seeded):
     row.visible_count = 99
     session.commit()
 
-    report = run_full_recalc(session)
+    report = run_full_recalc(session, scope)
     session.commit()
 
     fixed = session.scalar(
         select(ReviewSummary).where(
+            ReviewSummary.org_id == scope.org_id,
+            ReviewSummary.site_id == scope.site_id,
             ReviewSummary.object_type == OBJECT_COURSE,
             ReviewSummary.object_id == course.id,
         )
@@ -52,11 +56,11 @@ def test_daily_full_recalc_fixes_drift(session, seeded):
     assert report.drifted_rows >= 1
 
 
-def test_no_drift_no_diff_rows(session, seeded):
+def test_no_drift_no_diff_rows(session, scope, seeded):
     course = seeded["course"]
-    recompute_and_store(session, OBJECT_COURSE, course.id)
+    recompute_and_store(session, scope, OBJECT_COURSE, course.id)
     session.commit()
-    report = run_full_recalc(session)
+    report = run_full_recalc(session, scope)
     session.commit()
     diffs = session.scalars(
         select(RecalcDiff).where(RecalcDiff.run_id == report.run_id)

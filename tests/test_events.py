@@ -7,15 +7,27 @@ from app.events import EVENT_NAME, InProcessBus, ReviewChangedEvent, handle_revi
 from app.models import ReviewSummary
 
 
-def _count(session):
-    return session.scalar(select(ReviewSummary).where(ReviewSummary.object_type == OBJECT_COURSE))
+def _count(session, scope):
+    return session.scalar(
+        select(ReviewSummary).where(
+            ReviewSummary.org_id == scope.org_id,
+            ReviewSummary.site_id == scope.site_id,
+            ReviewSummary.object_type == OBJECT_COURSE,
+        )
+    )
 
 
-def test_event_updates_all_three_levels(session, seeded):
+def test_event_updates_all_three_levels(session, scope, seeded):
     course = seeded["course"]
     s1 = seeded["s1"]
     touched = handle_review_changed(
-        session, ReviewChangedEvent(course_id=course.id, session_id=s1.id)
+        session,
+        ReviewChangedEvent(
+            course_id=course.id,
+            session_id=s1.id,
+            org_id=scope.org_id,
+            site_id=scope.site_id,
+        ),
     )
     session.commit()
     assert str(s1.id) in touched[OBJECT_SESSION]
@@ -27,13 +39,21 @@ def test_event_updates_all_three_levels(session, seeded):
     assert types == {OBJECT_COURSE, OBJECT_SESSION, OBJECT_INSTRUCTOR}
 
 
-def test_bus_dispatch(session, seeded):
+def test_bus_dispatch(session, scope, seeded):
     course = seeded["course"]
     s1 = seeded["s1"]
     bus = InProcessBus()
     bus.subscribe(EVENT_NAME, lambda ev: handle_review_changed(session, ev))
-    results = bus.publish(EVENT_NAME, ReviewChangedEvent(course_id=course.id, session_id=s1.id))
+    results = bus.publish(
+        EVENT_NAME,
+        ReviewChangedEvent(
+            course_id=course.id,
+            session_id=s1.id,
+            org_id=scope.org_id,
+            site_id=scope.site_id,
+        ),
+    )
     session.commit()
     assert len(results) == 1
-    row = _count(session)
+    row = _count(session, scope)
     assert row is not None and row.visible_count >= 1

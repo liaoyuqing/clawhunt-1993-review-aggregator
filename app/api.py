@@ -1,19 +1,20 @@
-"""FastAPI 内部查询接口：按对象读汇总。"""
+"""FastAPI 内部查询接口：按对象 + 租户读汇总。"""
 
 from __future__ import annotations
 
 import uuid
 from decimal import Decimal
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session as OrmSession
 
 from app.constants import AVG_COLUMNS, OBJECT_TYPES
 from app.db import get_session_factory
 from app.models import ReviewSummary
+from app.tenant import TenantScope, TenantScopeError, scope_from_headers
 
-app = FastAPI(title="Academy Review Summary", version="1.0.0")
+app = FastAPI(title="Academy Review Summary", version="1.1.0")
 
 
 def get_session():
@@ -24,6 +25,21 @@ def get_session():
         session.close()
 
 
+def get_tenant_scope(
+    x_org_id: str | None = Header(default=None, alias="X-Org-Id"),
+    x_site_id: str | None = Header(default=None, alias="X-Site-Id"),
+) -> TenantScope:
+    """租户来自上游网关注入的 X-Org-Id / X-Site-Id（鉴权后注入并剥离外部同名头）。
+
+    这是服务间内部接口，不接受把租户当作普通查询参数由调用方自由填写；
+    头缺失或不是 UUID 一律 422，绝不回退到「全部租户」或数据库默认值。
+    """
+    try:
+        return scope_from_headers(x_org_id, x_site_id)
+    except TenantScopeError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
 def _decimal_to_str(value: Decimal | None) -> str | None:
     if value is None:
         return None
@@ -32,7 +48,10 @@ def _decimal_to_str(value: Decimal | None) -> str | None:
 
 @app.get("/api/internal/academy/review-summary/{object_type}/{object_id}")
 def get_review_summary(
-    object_type: str, object_id: str, session: OrmSession = Depends(get_session)
+    object_type: str,
+    object_id: str,
+    scope: TenantScope = Depends(get_tenant_scope),
+    session: OrmSession = Depends(get_session),
 ) -> dict[str, object]:
     if object_type not in OBJECT_TYPES:
         raise HTTPException(
@@ -45,15 +64,20 @@ def get_review_summary(
         raise HTTPException(status_code=422, detail="object_id 不是合法 UUID") from exc
     row = session.scalar(
         select(ReviewSummary).where(
+            ReviewSummary.org_id == scope.org_id,
+            ReviewSummary.site_id == scope.site_id,
             ReviewSummary.object_type == object_type,
             ReviewSummary.object_id == parsed_id,
         )
     )
     if row is None:
-        raise HTTPException(status_code=404, detail="该对象暂无汇总记录")
+        # 别的租户持有同一个 object_id 时这里同样是 404：跨租户不可见，不泄露存在性
+        raise HTTPException(status_code=404, detail="该对象在本租户下暂无汇总记录")
     payload: dict[str, object] = {
         "object_type": row.object_type,
         "object_id": str(row.object_id),
+        "org_id": str(row.org_id),
+        "site_id": str(row.site_id),
         "visible_count": row.visible_count,
         "distribution": row.distribution,
         "top_tags": row.top_tags,

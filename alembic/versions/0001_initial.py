@@ -89,10 +89,17 @@ def upgrade() -> None:
         sa.Column("created_by", sa.String(64), nullable=True),
         sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
         sa.Column("deleted_at", sa.DateTime(timezone=True), nullable=True),
-        sa.UniqueConstraint("object_type", "object_id", name="uq_acad_review_summary_object"),
+        sa.UniqueConstraint(
+            "org_id", "site_id", "object_type", "object_id", name="uq_acad_review_summary_object"
+        ),
         sa.CheckConstraint("object_type IN ('course', 'session', 'instructor')", name="ck_acad_review_summary_object_type"),
     )
     op.create_index("ix_acad_review_summary_type", "acad_review_summary", ["object_type"])
+    op.create_index(
+        "ix_acad_review_summary_tenant",
+        "acad_review_summary",
+        ["org_id", "site_id", "object_type"],
+    )
     op.create_table(
         "acad_review_recalc_diff",
         sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
@@ -116,6 +123,7 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.drop_index("ix_acad_recalc_diff_run", table_name="acad_review_recalc_diff")
     op.drop_table("acad_review_recalc_diff")
+    op.drop_index("ix_acad_review_summary_tenant", table_name="acad_review_summary")
     op.drop_index("ix_acad_review_summary_type", table_name="acad_review_summary")
     op.drop_table("acad_review_summary")
     op.drop_index("ix_acad_review_session_status", table_name="acad_review")

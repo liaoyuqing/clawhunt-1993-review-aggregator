@@ -20,6 +20,7 @@ from app.constants import (
     SUMMARY_COMPARABLE_FIELDS,
 )
 from app.models import Course, CourseSession, RecalcDiff, ReviewSummary
+from app.tenant import TenantScope
 
 
 @dataclass
@@ -76,13 +77,21 @@ def _field_pairs(data: SummaryData) -> dict[str, Any]:
     return pairs
 
 
-def _target_keys(session: OrmSession) -> list[tuple[str, uuid.UUID]]:
+def _target_keys(session: OrmSession, scope: TenantScope) -> list[tuple[str, uuid.UUID]]:
+    """本租户下应存在的全部汇总对象键：课程 + 课期 + 课期涉及的讲师。
+
+    三处查询都带 org_id/site_id 等值条件，全量校正不会越界去算别的租户的对象。
+    """
     keys: list[tuple[str, uuid.UUID]] = []
-    for cid in session.scalars(select(Course.id)).all():
+    for cid in session.scalars(
+        select(Course.id).where(Course.org_id == scope.org_id, Course.site_id == scope.site_id)
+    ).all():
         keys.append((OBJECT_COURSE, cid))
     instructor_ids: set[uuid.UUID] = set()
     for sid, lead, co in session.execute(
-        select(CourseSession.id, CourseSession.lead_instructor_id, CourseSession.co_instructor_ids)
+        select(CourseSession.id, CourseSession.lead_instructor_id, CourseSession.co_instructor_ids).where(
+            CourseSession.org_id == scope.org_id, CourseSession.site_id == scope.site_id
+        )
     ).all():
         keys.append((OBJECT_SESSION, sid))
         if lead is not None:
@@ -97,14 +106,20 @@ def _target_keys(session: OrmSession) -> list[tuple[str, uuid.UUID]]:
     return keys
 
 
-def run_full_recalc(session: OrmSession, run_id: uuid.UUID | None = None) -> RecalcReport:
-    """全量校正主流程；可直接被测试调用，也可由每日定时入口调用。"""
+def run_full_recalc(
+    session: OrmSession, scope: TenantScope, run_id: uuid.UUID | None = None
+) -> RecalcReport:
+    """单租户全量校正主流程；租户由调用方显式给定，绝不在调用内推断或跨租户遍历。"""
     report = RecalcReport(run_id=run_id or uuid.uuid4())
     existing = {
         (row.object_type, row.object_id): row
-        for row in session.scalars(select(ReviewSummary)).all()
+        for row in session.scalars(
+            select(ReviewSummary).where(
+                ReviewSummary.org_id == scope.org_id, ReviewSummary.site_id == scope.site_id
+            )
+        ).all()
     }
-    keys = _target_keys(session)
+    keys = _target_keys(session, scope)
     # 现有汇总里有、但源表已无对应对象的，也要重算成空值（清零），避免残留脏汇总
     seen = set(keys)
     for key in existing:
@@ -113,11 +128,11 @@ def run_full_recalc(session: OrmSession, run_id: uuid.UUID | None = None) -> Rec
     seen_drifted: set[tuple[str, uuid.UUID]] = set()
     for object_type, object_id in keys:
         report.checked += 1
-        fresh = compute_summary(session, object_type, object_id)
+        fresh = compute_summary(session, scope, object_type, object_id)
         row = existing.get((object_type, object_id))
         fresh_pairs = _field_pairs(fresh)
         if row is None:
-            upsert_summary(session, object_type, object_id, fresh)
+            upsert_summary(session, scope, object_type, object_id, fresh)
             continue
         row_drifted = False
         current_pairs = {
@@ -151,7 +166,7 @@ def run_full_recalc(session: OrmSession, run_id: uuid.UUID | None = None) -> Rec
                 row_drifted = True
         if row_drifted:
             # 不一致时以全量结果为准覆盖
-            upsert_summary(session, object_type, object_id, fresh)
+            upsert_summary(session, scope, object_type, object_id, fresh)
             seen_drifted.add((object_type, object_id))
     report.drifted_rows = len(seen_drifted)
     session.flush()

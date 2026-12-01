@@ -136,7 +136,7 @@ class Review(Base, OrgSiteMixin, TimestampMixin):
 
 
 class ReviewSummary(Base, OrgSiteMixin, TimestampMixin):
-    """acad_review_summary：每 (object_type, object_id) 一行，增量重算走 UPSERT。"""
+    """acad_review_summary：每 (org_id, site_id, object_type, object_id) 一行，增量重算走 UPSERT。"""
 
     __tablename__ = "acad_review_summary"
 
@@ -158,12 +158,16 @@ class ReviewSummary(Base, OrgSiteMixin, TimestampMixin):
     )
 
     __table_args__ = (
-        UniqueConstraint("object_type", "object_id", name="uq_acad_review_summary_object"),
+        # 唯一键带租户：同一 object_id 在不同租户下互不覆盖（对象 UUID 虽全局唯一，但不把正确性押在这一点上）
+        UniqueConstraint(
+            "org_id", "site_id", "object_type", "object_id", name="uq_acad_review_summary_object"
+        ),
         CheckConstraint(
             "object_type IN ('course', 'session', 'instructor')",
             name="ck_acad_review_summary_object_type",
         ),
         Index("ix_acad_review_summary_type", "object_type"),
+        Index("ix_acad_review_summary_tenant", "org_id", "site_id", "object_type"),
     )
 
 

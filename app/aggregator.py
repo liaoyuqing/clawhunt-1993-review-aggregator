@@ -20,8 +20,9 @@ from app.constants import (
     RATING_FIELDS,
     STATUS_VISIBLE,
 )
-from app.models import Course, CourseSession, Review, ReviewSummary
+from app.models import CourseSession, Review, ReviewSummary
 from app.rounding import round_half_up_1dp
+from app.tenant import TenantScope
 
 
 class SummaryData:
@@ -83,15 +84,24 @@ def summarize(ratings: Iterable[Review]) -> SummaryData:
     return data
 
 
-def _visible_reviews_for(session: OrmSession, object_type: str, object_id: uuid.UUID) -> list[Review]:
-    """按对象类型取应计入的 visible 评价；讲师级按 lead/co 课期去重后归集。"""
-    base = select(Review).where(Review.status == STATUS_VISIBLE)
+def _visible_reviews_for(
+    session: OrmSession, scope: TenantScope, object_type: str, object_id: uuid.UUID
+) -> list[Review]:
+    """按对象类型取应计入的 visible 评价；讲师级按 lead/co 课期去重后归集。
+
+    三条分支都带 org_id/site_id 等值条件：别的租户即使持有同一个 object_id 也读不到一行。
+    """
+    base = select(Review).where(
+        Review.status == STATUS_VISIBLE,
+        Review.org_id == scope.org_id,
+        Review.site_id == scope.site_id,
+    )
     if object_type == OBJECT_COURSE:
         return list(session.scalars(base.where(Review.course_id == object_id)))
     if object_type == OBJECT_SESSION:
         return list(session.scalars(base.where(Review.session_id == object_id)))
     if object_type == OBJECT_INSTRUCTOR:
-        sessions = _sessions_for_instructor(session, object_id)
+        sessions = _sessions_for_instructor(session, scope, object_id)
         if not sessions:
             return []
         # 讲师在同一次课期既当 lead 又当 co 只会出现一次（集合去重），评价不会重复计入
@@ -99,28 +109,51 @@ def _visible_reviews_for(session: OrmSession, object_type: str, object_id: uuid.
     raise ValueError(f"未知的 object_type: {object_type}")
 
 
-def _sessions_for_instructor(session: OrmSession, instructor_id: uuid.UUID) -> list[uuid.UUID]:
-    """返回该讲师担任 lead 或 co 的所有课期 id（集合去重，评价不会重复计入）。"""
+def _sessions_for_instructor(
+    session: OrmSession, scope: TenantScope, instructor_id: uuid.UUID
+) -> list[uuid.UUID]:
+    """返回该讲师在本租户内担任 lead 或 co 的所有课期 id（集合去重，评价不会重复计入）。"""
+    tenant = (
+        CourseSession.org_id == scope.org_id,
+        CourseSession.site_id == scope.site_id,
+    )
     lead_ids = session.scalars(
-        select(CourseSession.id).where(CourseSession.lead_instructor_id == instructor_id)
+        select(CourseSession.id).where(
+            CourseSession.lead_instructor_id == instructor_id, *tenant
+        )
     ).all()
     co_ids: list[uuid.UUID] = []
     needle = str(instructor_id)
-    for sid, co_list in session.execute(select(CourseSession.id, CourseSession.co_instructor_ids)).all():
+    for sid, co_list in session.execute(
+        select(CourseSession.id, CourseSession.co_instructor_ids).where(*tenant)
+    ).all():
         if co_list and needle in [str(x) for x in co_list]:
             co_ids.append(sid)
     return sorted(set(lead_ids) | set(co_ids), key=str)
 
 
-def compute_summary(session: OrmSession, object_type: str, object_id: uuid.UUID) -> SummaryData:
-    return summarize(_visible_reviews_for(session, object_type, object_id))
+def compute_summary(
+    session: OrmSession, scope: TenantScope, object_type: str, object_id: uuid.UUID
+) -> SummaryData:
+    return summarize(_visible_reviews_for(session, scope, object_type, object_id))
 
 
-def upsert_summary(session: OrmSession, object_type: str, object_id: uuid.UUID, data: SummaryData) -> None:
-    """按 (object_type, object_id) 唯一键 UPSERT：增量重算是覆盖，不是追加。"""
+def upsert_summary(
+    session: OrmSession,
+    scope: TenantScope,
+    object_type: str,
+    object_id: uuid.UUID,
+    data: SummaryData,
+) -> None:
+    """按 (org_id, site_id, object_type, object_id) 唯一键 UPSERT：增量重算是覆盖，不是追加。
+
+    org_id/site_id 显式写入（不再依赖数据库 server_default），保证汇总行的租户字段与源对象一致。
+    """
     if object_type not in OBJECT_TYPES:
         raise ValueError(f"未知的 object_type: {object_type}")
     values = {
+        "org_id": scope.org_id,
+        "site_id": scope.site_id,
         "object_type": object_type,
         "object_id": object_id,
         "visible_count": data.visible_count,
@@ -132,22 +165,32 @@ def upsert_summary(session: OrmSession, object_type: str, object_id: uuid.UUID, 
         "top_tags": data.top_tags,
     }
     stmt = pg_insert(ReviewSummary).values(**values)
-    update_cols = {k: getattr(stmt.excluded, k) for k in values if k not in ("object_type", "object_id")}
+    update_cols = {
+        k: getattr(stmt.excluded, k)
+        for k in values
+        if k not in ("org_id", "site_id", "object_type", "object_id")
+    }
     stmt = stmt.on_conflict_do_update(
-        index_elements=["object_type", "object_id"], set_=update_cols
+        index_elements=["org_id", "site_id", "object_type", "object_id"], set_=update_cols
     )
     session.execute(stmt)
 
 
-def recompute_and_store(session: OrmSession, object_type: str, object_id: uuid.UUID) -> SummaryData:
-    data = compute_summary(session, object_type, object_id)
-    upsert_summary(session, object_type, object_id, data)
+def recompute_and_store(
+    session: OrmSession, scope: TenantScope, object_type: str, object_id: uuid.UUID
+) -> SummaryData:
+    data = compute_summary(session, scope, object_type, object_id)
+    upsert_summary(session, scope, object_type, object_id, data)
     return data
 
 
-def instructors_for_session(session: OrmSession, session_id: uuid.UUID) -> set[uuid.UUID]:
-    """一次课期涉及的讲师 id 集合（lead + co）。"""
+def instructors_for_session(
+    session: OrmSession, scope: TenantScope, session_id: uuid.UUID
+) -> set[uuid.UUID]:
+    """一次课期涉及的讲师 id 集合（lead + co）；课期不属于该租户时返回空集。"""
     row = session.get(CourseSession, session_id)
+    if row is not None and (row.org_id, row.site_id) != scope.as_tuple():
+        return set()
     if row is None:
         return set()
     ids: set[uuid.UUID] = set()

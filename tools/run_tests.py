@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
@@ -15,8 +16,12 @@ JUNIT = Path("docs/checks/junit.xml")
 
 
 def main() -> int:
-    cmd = [sys.executable, "-m", "pytest", "-rs", f"--junitxml={JUNIT}"]
-    proc = subprocess.run(cmd, capture_output=True)
+    # 只叠一个 -q：再叠第二个会变成 -qq，pytest 会吞掉末行汇总
+    cmd = [sys.executable, "-m", "pytest", "-q", "-rs", f"--junitxml={JUNIT}"]
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    env["PYTHONUTF8"] = "1"
+    proc = subprocess.run(cmd, capture_output=True, env=env)
     out = proc.stdout.decode("utf-8", "replace")
     err = proc.stderr.decode("utf-8", "replace")
     summary = [line for line in out.strip().splitlines() if "passed" in line or "skipped" in line]
@@ -24,10 +29,10 @@ def main() -> int:
     suites = ET.parse(JUNIT).getroot()
     suite = suites.find("testsuite") if suites.tag == "testsuites" else suites
     attrs = suite.attrib
-    counts = (f"tests={attrs.get(chr(116) + chr(101) + chr(115) + chr(116) + chr(115))} "
-              f"failures={attrs.get(chr(102) + chr(97) + chr(105) + chr(108) + chr(117) + chr(114) + chr(101) + chr(115))} "
-              f"errors={attrs.get(chr(101) + chr(114) + chr(114) + chr(111) + chr(114) + chr(115))} "
-              f"skipped={attrs.get(chr(115) + chr(107) + chr(105) + chr(112) + chr(112) + chr(101) + chr(100))}")
+    counts = (
+        f"tests={attrs.get('tests')} failures={attrs.get('failures')} "
+        f"errors={attrs.get('errors')} skipped={attrs.get('skipped')}"
+    )
     LOG.parent.mkdir(parents=True, exist_ok=True)
     LOG.write_text(out + "[stderr tail]\n" + err, encoding="utf-8")
     print(tail_summary)
