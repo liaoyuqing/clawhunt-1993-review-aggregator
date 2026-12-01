@@ -37,8 +37,8 @@ python -m pytest -q             # 全套用例
 `scripts/prepare_db.py` 的真实输出（本次实测）：
 
 ```
-database: created
-alembic: INFO  [alembic.runtime.migration] Running upgrade  -> 0001_initial, Initial schema: ...
+database: already exists
+alembic: INFO  [alembic.runtime.migration] Will assume transactional DDL.
 tables: 6
   [ok] acad_course
   [ok] acad_review
@@ -88,8 +88,8 @@ python -m pytest -q -rs            # 不设 ACAD_DATABASE_URL：真库用例被 
 预期末行（真实运行）：
 
 ```
-50 passed, 1 warning in 67.74s               # 连真库（ACAD_DATABASE_URL 已设置）
-15 passed, 35 skipped, 1 warning in 0.53s    # 未设置 ACAD_DATABASE_URL
+50 passed, 1 warning in 68.09s               # 连真库（ACAD_DATABASE_URL 已设置）
+15 passed, 35 skipped, 1 warning in 0.52s    # 未设置 ACAD_DATABASE_URL
 15 passed in 0.08s                           # 只跑脱库子集（见下节）
 ```
 
@@ -127,7 +127,7 @@ python -m pytest tests/test_rounding.py tests/test_aggregator.py tests/test_tag_
 AC2 的**落库口径**（`Numeric(3,1)` + 真实 PG 读回）仍需真库，见 `tests/test_ac2_rounding_db.py` 与 `docs/checks/pytest-full.log`。
 离线自检日志：`docs/checks/pytest-offline-selftest.log`。
 
-**数字口径**：上面 `50 passed … 67.74s` 是本次实测快照，秒数随机器与冷热缓存变化；可复现的判据是 **passed 数一致、skipped=0、exit 0**，不是秒数。
+**数字口径**：上面 `50 passed … 68.09s` 是本次实测快照，秒数随机器与冷热缓存变化；可复现的判据是 **passed 数一致、skipped=0、exit 0**，不是秒数。
 
 ## 端到端演示（AC1/AC2/AC3 机器可读证据）
 

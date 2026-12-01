@@ -35,7 +35,7 @@
       "id": "pytest",
       "command": "python -m pytest -q -rs --junitxml=docs\\checks\\junit.xml (ACAD_DATABASE_URL set)",
       "cwd": "repository root",
-      "summary_line": "50 passed, 1 warning in 67.74s (0:01:07)",
+      "summary_line": "50 passed, 1 warning in 68.09s (0:01:08)",
       "junit": "tests=50 failures=0 errors=0 skipped=0",
       "exit_code": 0,
       "log": "docs/checks/pytest-full.log",
@@ -45,7 +45,7 @@
       "id": "pytest-no-db-url",
       "command": "python -m pytest -q -rs (ACAD_DATABASE_URL unset)",
       "cwd": "repository root",
-      "summary_line": "15 passed, 35 skipped, 1 warning in 0.53s",
+      "summary_line": "15 passed, 35 skipped, 1 warning in 0.52s",
       "note": "conftest 在缺变量时 skip 真库用例；带 -rs 才看得见 skip 原因",
       "exit_code": 0,
       "log": "docs/checks/pytest-no-db-url.log"

@@ -118,8 +118,11 @@ def key_instructor_stmt(scope: TenantScope):
 
 
 def existing_summary_stmt(scope: TenantScope):
-    """本租户已有汇总行的对象键（只构造不执行）；源表已空的对象靠它被纳入清零。"""
-    return select(ReviewSummary.object_type, ReviewSummary.object_id).where(
+    """本租户已有的汇总行（整行，只构造不执行）：既给出对象键，也留作逐字段比对的基线。
+
+    源表已空、只剩汇总行的对象靠它被纳入清零，因此这条查询不能从键集里省掉。
+    """
+    return select(ReviewSummary).where(
         ReviewSummary.org_id == scope.org_id,
         ReviewSummary.site_id == scope.site_id,
     )
@@ -172,11 +175,7 @@ def run_full_recalc(
     report = RecalcReport(run_id=run_id or uuid.uuid4())
     existing = {
         (row.object_type, row.object_id): row
-        for row in session.scalars(
-            select(ReviewSummary).where(
-                ReviewSummary.org_id == scope.org_id, ReviewSummary.site_id == scope.site_id
-            )
-        ).all()
+        for row in session.scalars(existing_summary_stmt(scope)).all()
     }
     keys = _target_keys(session, scope)
     # 现有汇总里有、但源表已无对应对象的，也要重算成空值（清零），避免残留脏汇总
