@@ -1,0 +1,22 @@
+# 本地 PostgreSQL 16：评审方机器上有 docker 时用它一键起库（没有 docker 见 README「已有 PG16」路径）
+services:
+  postgres:
+    image: postgres:16
+    container_name: clawhunt1993-pg
+    environment:
+      POSTGRES_DB: clawhunt1993
+      POSTGRES_USER: postgres
+      # 口令只从宿主环境变量传入，绝不写死在仓库里
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?请先 export POSTGRES_PASSWORD}
+    ports:
+      - "55432:5432"
+    volumes:
+      - clawhunt1993_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d clawhunt1993"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  clawhunt1993_pgdata:

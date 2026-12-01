@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session as OrmSession
 from app.aggregator import instructors_for_session, recompute_and_store
 from app.constants import OBJECT_COURSE, OBJECT_INSTRUCTOR, OBJECT_SESSION
 from app.models import Course, CourseSession
-from app.tenant import TenantScope, TenantScopeError
+from app.tenant import TenantScope, TenantScopeError, scope_of
 
 EVENT_NAME = "academy.review.changed"
 
@@ -19,8 +19,7 @@ EVENT_NAME = "academy.review.changed"
 class ReviewChangedEvent:
     """评价新增/修改/隐藏后，事件只带受影响对象 + 租户，聚合器据此定位重算范围。
 
-    生产链路上 org_id/site_id 由评价服务的写入事务带出（事件 payload 里的租户字段），
-    处理器不猜、不默认、不跨租户兜底。
+    事件里的 org_id/site_id 只作对照：真正落库的租户以数据库中的课期/课程行为准。
     """
 
     course_id: uuid.UUID
@@ -37,27 +36,35 @@ class ReviewChangedEvent:
 def handle_review_changed(session: OrmSession, event: ReviewChangedEvent) -> dict[str, object]:
     """同步处理一条事件：重算该课期、所属课程、以及该课期全部讲师。
 
-    先校验事件里的课期/课程确实属于同一租户，再重算；不属于则拒收（不写任何汇总）。
+    租户以数据库为准（DB is the source of truth）：
+    - 课期或课程不存在 -> TenantScopeError（拒收，不写任何汇总）；
+    - 课期与课程所属租户互相不一致 -> TenantScopeError（源数据已损坏，拒收）；
+    - 事件自带的租户与数据库不一致 -> **不拒收**，用数据库 scope 完成三级重算，
+      并在返回值里标 scope_mismatch=True 供观测。若因此拒收，一次上游字段错误
+      就会让该对象的三级汇总永久停更，而数据本身是好的。
+    无论哪条分支都不跨租户：所有查询都带数据库 scope 的 org_id/site_id 过滤。
     """
-    scope = event.scope()
     sess_row = session.get(CourseSession, event.session_id)
     course_row = session.get(Course, event.course_id)
     if sess_row is None or course_row is None:
         raise TenantScopeError("事件引用的课期或课程不存在")
-    if (sess_row.org_id, sess_row.site_id) != scope.as_tuple() or (
-        course_row.org_id,
-        course_row.site_id,
-    ) != scope.as_tuple():
-        raise TenantScopeError("事件的租户与课期/课程所属租户不一致")
+    db_scope = scope_of(sess_row)
+    if scope_of(course_row).as_tuple() != db_scope.as_tuple():
+        raise TenantScopeError("课期与课程所属租户不一致（源数据损坏）")
 
-    touched: dict[str, object] = {}
-    instructors = instructors_for_session(session, scope, event.session_id)
-    recompute_and_store(session, scope, OBJECT_SESSION, event.session_id)
+    event_scope = event.scope()
+    touched: dict[str, object] = {
+        "scope_mismatch": event_scope.as_tuple() != db_scope.as_tuple(),
+        "event_scope": f"{event_scope.org_id}/{event_scope.site_id}",
+        "db_scope": f"{db_scope.org_id}/{db_scope.site_id}",
+    }
+    instructors = instructors_for_session(session, db_scope, event.session_id)
+    recompute_and_store(session, db_scope, OBJECT_SESSION, event.session_id)
     touched[OBJECT_SESSION] = str(event.session_id)
-    recompute_and_store(session, scope, OBJECT_COURSE, event.course_id)
+    recompute_and_store(session, db_scope, OBJECT_COURSE, event.course_id)
     touched[OBJECT_COURSE] = str(event.course_id)
     for instructor_id in instructors:
-        recompute_and_store(session, scope, OBJECT_INSTRUCTOR, instructor_id)
+        recompute_and_store(session, db_scope, OBJECT_INSTRUCTOR, instructor_id)
     touched[OBJECT_INSTRUCTOR] = sorted(str(i) for i in instructors)
     return touched
 

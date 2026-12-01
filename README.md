@@ -23,6 +23,32 @@
   ts 过期即拒（压缩重放窗口）；`ACAD_INTERNAL_SECRET_PREVIOUS` 支持轮换期两把密钥并行，未配置时旧密钥立刻失效。
 - 每日任务从 `acad_course` / `acad_session` / `acad_review_summary` 三张表的 `(org_id, site_id)` 去重并集枚举租户（含只剩残留汇总、源数据已删的租户），逐个调用单租户全量校正；同一时刻只允许一轮（`pg_try_advisory_lock`），拿不到锁直接跳过。
 
+## 从零复现（3 条命令）
+
+```
+docker compose up -d            # 起 PostgreSQL 16：宿主 55432 -> 容器 5432，healthcheck 用 pg_isready
+python scripts/prepare_db.py    # 库不存在则建库 -> alembic upgrade head -> 打印表清单
+python -m pytest -q             # 全套用例
+```
+
+`docker-compose.yml` 里的口令只从宿主环境变量 `POSTGRES_PASSWORD` 传入，不写死在仓库。
+本机没有 docker 时走等价路径：把 `ACAD_DATABASE_URL` 指向任一已有 PG16 实例，后两条命令完全一样。
+
+`scripts/prepare_db.py` 的真实输出（本次实测）：
+
+```
+database: created
+alembic: INFO  [alembic.runtime.migration] Running upgrade  -> 0001_initial, Initial schema: ...
+tables: 6
+  [ok] acad_course
+  [ok] acad_review
+  [ok] acad_review_recalc_diff
+  [ok] acad_review_summary
+  [ok] acad_session
+  [--] alembic_version
+READY
+```
+
 ## 依赖与运行环境
 
 - Python 3.11+
@@ -62,26 +88,44 @@ python -m pytest -q -rs            # 不设 ACAD_DATABASE_URL：真库用例被 
 预期末行（真实运行）：
 
 ```
-40 passed, 1 warning in 61.50s     # 连真库（ACAD_DATABASE_URL 已设置）
-9 passed, 31 skipped, 1 warning in 0.50s   # 未设置 ACAD_DATABASE_URL
+44 passed, 1 warning in 69.33s               # 连真库（ACAD_DATABASE_URL 已设置）
+9 passed, 35 skipped, 1 warning in 0.46s     # 未设置 ACAD_DATABASE_URL
+9 passed in 0.05s                            # 只跑脱库子集（见下节）
+```
+
+三套口径可用一条命令跑完并自动写日志头（command / cwd / exit_code / last_line）：
+
+```
+python tools/run_all_checks.py          # db + nodb + offline 三套全跑
 ```
 
 注意 `pytest.ini` **没有**写死 `addopts`：命令行叠两个 `-q` 会变成 `-qq`，pytest 会吞掉末行汇总行。
-请带 `-rs`，以便区分「真跑过」与「被跳过」。JUnit 计数见 `docs/checks/junit.xml`（`tests=40 failures=0 errors=0 skipped=0`）。
+请带 `-rs`，以便区分「真跑过」与「被跳过」。JUnit 计数见 `docs/checks/junit.xml`（`tests=44 failures=0 errors=0 skipped=0`）。
 
-测试在隔离 schema 内建表、用完即删，不会污染 `public`。若未设置 `ACAD_DATABASE_URL`，真库用例被 conftest 跳过（`9 passed, 31 skipped`），不假装通过。
+测试在隔离 schema 内建表、用完即删，不会污染 `public`。若未设置 `ACAD_DATABASE_URL`，真库用例被 conftest 跳过（`9 passed, 35 skipped`），不假装通过。
 
-### 无数据库时的离线自检
+### 无数据库时的离线自检（脱库子集）
 
-核心舍入语义与聚合口径是纯函数，在**没有任何数据库**的环境里也能验证：
+核心语义是纯函数 / 纯语句构造，在**没有任何数据库、也没有网络**的环境里也能验证：
 
 ```
-python -m pytest tests/test_rounding.py tests/test_aggregator.py tests/test_upsert_sql_offline.py -q   # 8 passed in 0.05s
+python -m pytest tests/test_rounding.py tests/test_aggregator.py tests/test_tag_whitelist.py tests/test_upsert_sql_offline.py -q
+# 9 passed in 0.05s
 ```
 
-这三个文件不碰数据库（共 8 条，2+3+3）：`test_rounding.py` 验 `round_half_up_1dp`，`test_aggregator.py` 验 `summarize()`，`test_upsert_sql_offline.py` 把 UPSERT 编译成 SQL 后断言冲突键与 SET 列表，不执行 SQL）。
+四个文件共 9 条，全部不碰库：
+
+| 文件 | 条数 | 验什么 |
+| --- | --- | --- |
+| `tests/test_rounding.py` | 2 | `round_half_up_1dp` 的 HALF_UP 语义，含「内建 round() 会得出 4.2」的反证 |
+| `tests/test_aggregator.py` | 3 | `summarize()` 的均分 / 分布 / top_tags 排序（SimpleNamespace 造行） |
+| `tests/test_tag_whitelist.py` | 1 | 自由文本与 `<script>` 载荷进不了 `top_tags` |
+| `tests/test_upsert_sql_offline.py` | 3 | `build_upsert_stmt()` 编译成 SQL 文本后断言冲突键四元组、SET 只覆盖指标列、payload 带显式租户且无 `gen_random_uuid` |
+
 AC2 的**落库口径**（`Numeric(3,1)` + 真实 PG 读回）仍需真库，见 `tests/test_ac2_rounding_db.py` 与 `docs/checks/pytest-full.log`。
 离线自检日志：`docs/checks/pytest-offline-selftest.log`。
+
+**数字口径**：上面 `44 passed … 69.33s` 是本次实测快照，秒数随机器与冷热缓存变化；可复现的判据是 **passed 数一致、skipped=0、exit 0**，不是秒数。
 
 ## 端到端演示（AC1/AC2/AC3 机器可读证据）
 
@@ -104,10 +148,12 @@ app/
   recalc.py        # 单租户全量校正 + 差异日志
   api.py           # 内部查询接口（租户头）
   jobs/daily_recalc.py  # 每日 03:00 入口 run_daily_recalc()
-tools/             # run_tests.py / run_tests_nodb.py / run_offline_selftest.py / run_demo.py / run_cmd.py
+tools/             # run_all_checks.py（三套口径）/ run_demo.py / run_cmd.py
 alembic/           # 迁移（0001_initial）
-tests/             # 40 个用例（含反向对照、top_tags 白名单、租户隔离）
+tests/             # 44 个用例（含反向对照、top_tags 白名单、租户隔离、脱库 UPSERT、事件租户、每日锁）
 scripts/demo.py    # 端到端演示
+scripts/prepare_db.py  # 建库 + 迁移 + 打印表清单
+docker-compose.yml # 本地 PG16（55432:5432，healthcheck pg_isready，命名 volume）
 docs/checks/       # 实跑日志与 AC 证据
 ```
 
@@ -115,7 +161,8 @@ docs/checks/       # 实跑日志与 AC 证据
 
 - **事件来源**：本单不依赖任何外部消息中间件。`app/events.py` 提供 `InProcessBus` 与 `handle_review_changed()`，
   集成方把真实 `academy.review.changed` 事件（字段：course_id、session_id、org_id、site_id、review_id、change）投递给它即可；
-  生产可用任意 MQ / 事务外盒（outbox）替换进程内总线。事件的租户必须与课期/课程所属租户一致，否则处理器拒收。
+  生产可用任意 MQ / 事务外盒（outbox）替换进程内总线。
+  **租户以数据库为准**：事件自带的 org_id/site_id 只作对照——与数据库不一致时不拒收，改用数据库 scope 完成三级重算并在返回值里标 `scope_mismatch: True`（一致时 False，另附 `event_scope` / `db_scope`），避免一次上游字段错误让汇总永久停更；只有「课期或课程不存在」「课期与课程分属不同租户」两类才抛 `TenantScopeError` 拒收且不写任何汇总。
 - **定时触发**：`app/jobs/daily_recalc.py::run_daily_recalc()` 是纯函数入口，可被 APScheduler / cron / K8s CronJob 直接调用；本仓库不内嵌调度器。
 - **课程/课期/讲师数据**：`acad_course` / `acad_session` 在本单作为上游（学院课期管理）的本地表提供，字段按统一七字段；
   上游如需替换为接口读取，替换 `aggregator._visible_reviews_for()` 与 `recalc._target_keys()` 的取数即可（租户过滤条件要一并保留）。
