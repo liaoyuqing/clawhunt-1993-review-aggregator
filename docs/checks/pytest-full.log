@@ -1,9 +1,9 @@
 # command: python -m pytest -q -rs --junitxml=docs\checks\junit.xml
 # cwd: repository root
 # exit_code: 0
-# last_line: 50 passed, 1 warning in 68.09s (0:01:08)
+# last_line: 61 passed, 1 warning in 98.21s (0:01:38)
 # note: 全套用例；ACAD_DATABASE_URL 已设置，真库用例真实执行
-..................................................                       [100%]
+.............................................................            [100%]
 ============================== warnings summary ===============================
 C:\Users\Administrator\.venvs\hf-bgm\Lib\site-packages\starlette\testclient.py:40
   C:\Users\Administrator\.venvs\hf-bgm\Lib\site-packages\starlette\testclient.py:40: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
@@ -11,7 +11,7 @@ C:\Users\Administrator\.venvs\hf-bgm\Lib\site-packages\starlette\testclient.py:4
 
 -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
 - generated xml file: E:\AI接单\Clawhunt\delivery\work\1993\repo\docs\checks\junit.xml -
-50 passed, 1 warning in 68.09s (0:01:08)
+61 passed, 1 warning in 98.21s (0:01:38)
 [stderr tail]
 C:\Users\Administrator\.venvs\hf-bgm\Lib\site-packages\pytest_asyncio\plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
 The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.

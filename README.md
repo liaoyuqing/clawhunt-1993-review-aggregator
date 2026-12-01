@@ -88,8 +88,8 @@ python -m pytest -q -rs            # 不设 ACAD_DATABASE_URL：真库用例被 
 预期末行（真实运行）：
 
 ```
-50 passed, 1 warning in 68.09s               # 连真库（ACAD_DATABASE_URL 已设置）
-15 passed, 35 skipped, 1 warning in 0.52s    # 未设置 ACAD_DATABASE_URL
+61 passed, 1 warning in 98.21s               # 连真库（ACAD_DATABASE_URL 已设置）
+23 passed, 38 skipped, 1 warning in 0.57s    # 未设置 ACAD_DATABASE_URL
 15 passed in 0.08s                           # 只跑脱库子集（见下节）
 ```
 
@@ -100,9 +100,9 @@ python tools/run_all_checks.py          # db + nodb + offline 三套全跑
 ```
 
 注意 `pytest.ini` **没有**写死 `addopts`：命令行叠两个 `-q` 会变成 `-qq`，pytest 会吞掉末行汇总行。
-请带 `-rs`，以便区分「真跑过」与「被跳过」。JUnit 计数见 `docs/checks/junit.xml`（`tests=50 failures=0 errors=0 skipped=0`）。
+请带 `-rs`，以便区分「真跑过」与「被跳过」。JUnit 计数见 `docs/checks/junit.xml`（`tests=61 failures=0 errors=0 skipped=0`）。
 
-测试在隔离 schema 内建表、用完即删，不会污染 `public`。若未设置 `ACAD_DATABASE_URL`，真库用例被 conftest 跳过（`15 passed, 35 skipped`），不假装通过。
+测试在隔离 schema 内建表、用完即删，不会污染 `public`。若未设置 `ACAD_DATABASE_URL`，真库用例被 conftest 跳过（`23 passed, 38 skipped`），不假装通过。
 
 ### 无数据库时的离线自检（脱库子集）
 
@@ -125,9 +125,10 @@ python -m pytest tests/test_rounding.py tests/test_aggregator.py tests/test_tag_
 | `tests/test_ac1_ac3_sql_offline.py` | 6 | **AC1/AC3 的确定性断言**：三条取数分支的 WHERE 含 org_id/site_id/status/deleted_at；同一 object_id 换租户编译出的 SQL 结构相同、租户绑定参数不同；键集是 course ∪ session 的 `UNION ALL` 且两段都 `deleted_at IS NULL`；讲师键只取 lead/co；清零语句把 `visible_count` 写 0、`avg_overall` 写 NULL |
 
 AC2 的**落库口径**（`Numeric(3,1)` + 真实 PG 读回）仍需真库，见 `tests/test_ac2_rounding_db.py` 与 `docs/checks/pytest-full.log`。
+入参收敛（`tests/test_api_uuid_guard.py`，11 条）：`object_id` 与两个租户头非法一律 422，其中 8 条不依赖数据库（含在这 23 passed 里，注入形态 `1' or '1'='1`、`'; DROP TABLE …;--` 都在参数里），3 条用 `before_cursor_execute` 计数器证明「非法入参零 SQL、合法 UUID 才发一条 SELECT」。
 离线自检日志：`docs/checks/pytest-offline-selftest.log`。
 
-**数字口径**：上面 `50 passed … 68.09s` 是本次实测快照，秒数随机器与冷热缓存变化；可复现的判据是 **passed 数一致、skipped=0、exit 0**，不是秒数。
+**数字口径**：上面 `61 passed … 98.21s` 是本次实测快照，秒数随机器与冷热缓存变化；可复现的判据是 **passed 数一致、skipped=0、exit 0**，不是秒数。
 
 ## 端到端演示（AC1/AC2/AC3 机器可读证据）
 
@@ -148,11 +149,11 @@ app/
   aggregator.py    # 三级汇总计算 + UPSERT（全部带租户过滤）
   events.py        # academy.review.changed 处理与进程内事件总线
   recalc.py        # 单租户全量校正 + 差异日志
-  api.py           # 内部查询接口（租户头）
+  api.py           # 内部查询接口（租户头 + object_id 先 uuid.UUID() 收敛，非法 422 零 SQL）
   jobs/daily_recalc.py  # 每日 03:00 入口 run_daily_recalc()
 tools/             # run_all_checks.py（三套口径）/ run_demo.py / run_cmd.py
 alembic/           # 迁移（0001_initial）
-tests/             # 50 个用例（含反向对照、top_tags 白名单、租户隔离、脱库 UPSERT、脱库 AC1/AC3 断言、事件租户、每日锁）
+tests/             # 61 个用例（含反向对照、top_tags 白名单、租户隔离、脱库 UPSERT、脱库 AC1/AC3 断言、事件租户、每日锁）
 scripts/demo.py    # 端到端演示
 scripts/prepare_db.py  # 建库 + 迁移 + 打印表清单
 scripts/daily_recalc.py  # 每日全量校正命令行入口（cron / APScheduler / 常驻三行挂法见下）

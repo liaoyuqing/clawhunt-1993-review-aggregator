@@ -96,10 +96,23 @@ def _decimal_to_str(value: Decimal | None) -> str | None:
     return format(value.quantize(Decimal("0.1")), "f")
 
 
+def resolve_object_id(object_id: str) -> uuid.UUID:
+    """把路径参数解析成 UUID 后才允许进查询：自由文本不进 SQL，连会话都不必打开。
+
+    HMAC 只证明调用方持有密钥，不证明它传的 id 是 UUID；这里做类型收敛（type
+    confusion / 注入面收口），非法值直接 422。org_id / site_id 走同一条路：
+    scope_from_headers() 里已对两个头做 uuid.UUID 解析，非法同样 422。
+    """
+    try:
+        return uuid.UUID(object_id)
+    except (ValueError, AttributeError, TypeError) as exc:
+        raise HTTPException(status_code=422, detail="object_id 不是合法 UUID") from exc
+
+
 @app.get("/api/internal/academy/review-summary/{object_type}/{object_id}")
 def get_review_summary(
     object_type: str,
-    object_id: str,
+    object_id: uuid.UUID = Depends(resolve_object_id),
     scope: TenantScope = Depends(get_tenant_scope),
     session: OrmSession = Depends(get_session),
 ) -> dict[str, object]:
@@ -108,16 +121,12 @@ def get_review_summary(
             status_code=422,
             detail=f"object_type 必须是 {list(OBJECT_TYPES)} 之一",
         )
-    try:
-        parsed_id = uuid.UUID(object_id)
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail="object_id 不是合法 UUID") from exc
     row = session.scalar(
         select(ReviewSummary).where(
             ReviewSummary.org_id == scope.org_id,
             ReviewSummary.site_id == scope.site_id,
             ReviewSummary.object_type == object_type,
-            ReviewSummary.object_id == parsed_id,
+            ReviewSummary.object_id == object_id,
         )
     )
     if row is None:

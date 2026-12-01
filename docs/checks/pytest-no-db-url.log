@@ -1,9 +1,9 @@
 # command: python -m pytest -q -rs
 # cwd: repository root
 # exit_code: 0
-# last_line: 15 passed, 35 skipped, 1 warning in 0.52s
+# last_line: 23 passed, 38 skipped, 1 warning in 0.57s
 # note: 不设 ACAD_DATABASE_URL；真库用例由 conftest 显式 skip，-rs 逐条列出原因
-......sssssssss...sssssssssssssssssssss...sssss...                       [100%]
+......sssssssss...ssssssssss........ssssssssssssss...sssss...            [100%]
 ============================== warnings summary ===============================
 C:\Users\Administrator\.venvs\hf-bgm\Lib\site-packages\starlette\testclient.py:40
   C:\Users\Administrator\.venvs\hf-bgm\Lib\site-packages\starlette\testclient.py:40: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
@@ -30,6 +30,9 @@ SKIPPED [1] tests\test_api.py:84: ACAD_DATABASE_URL 未设置，跳过真库用�
 SKIPPED [1] tests\test_api.py:108: ACAD_DATABASE_URL 未设置，跳过真库用例
 SKIPPED [1] tests\test_api.py:131: ACAD_DATABASE_URL 未设置，跳过真库用例
 SKIPPED [1] tests\test_api.py:156: ACAD_DATABASE_URL 未设置，跳过真库用例
+SKIPPED [1] tests\test_api_uuid_guard.py:95: ACAD_DATABASE_URL 未设置，跳过真库用例
+SKIPPED [1] tests\test_api_uuid_guard.py:111: ACAD_DATABASE_URL 未设置，跳过真库用例
+SKIPPED [1] tests\test_api_uuid_guard.py:128: ACAD_DATABASE_URL 未设置，跳过真库用例
 SKIPPED [1] tests\test_daily_lock.py:10: ACAD_DATABASE_URL 未设置，跳过真库用例
 SKIPPED [1] tests\test_events.py:20: ACAD_DATABASE_URL 未设置，跳过真库用例
 SKIPPED [1] tests\test_events.py:42: ACAD_DATABASE_URL 未设置，跳过真库用例
@@ -46,7 +49,7 @@ SKIPPED [1] tests\test_tenant_isolation.py:105: ACAD_DATABASE_URL 未设置，�
 SKIPPED [1] tests\test_tenant_isolation.py:132: ACAD_DATABASE_URL 未设置，跳过真库用例
 SKIPPED [1] tests\test_tenant_isolation.py:150: ACAD_DATABASE_URL 未设置，跳过真库用例
 SKIPPED [1] tests\test_tenant_isolation.py:161: ACAD_DATABASE_URL 未设置，跳过真库用例
-15 passed, 35 skipped, 1 warning in 0.52s
+23 passed, 38 skipped, 1 warning in 0.57s
 [stderr tail]
 C:\Users\Administrator\.venvs\hf-bgm\Lib\site-packages\pytest_asyncio\plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
 The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
